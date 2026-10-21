@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+uploads/
+outputs/
+data/
+logs/
+.local-server/
+.pytest_cache/
+*.whl
+*.bak

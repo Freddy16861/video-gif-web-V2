@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>视频 / 图片转 GIF / PNG</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/modern-css-reset/dist/reset.min.css">
+    <style>
+      body { font-family: 'Segoe UI', sans-serif; background:#0f1115; color:#e6e9f2; min-height:100vh; padding:40px; }
+      .layout { display:flex; gap:32px; align-items:flex-start; justify-content:center; }
+      .form-panel { width:420px; min-height:640px; background:#181d27; border-radius:16px; padding:28px; box-shadow:0 16px 36px rgba(0,0,0,.35); }
+      .preview-panel { width:720px; background:#1d2331; border-radius:16px; padding:24px; box-shadow:0 18px 40px rgba(0,0,0,.4); display:flex; flex-direction:column; gap:18px; }
+      h1 { font-size:24px; margin-bottom:20px; text-align:center; }
+      label { display:block; margin-bottom:12px; font-weight:600; }
+      input, select, button { width:100%; margin-top:8px; padding:10px 12px; border-radius:8px; border:none; font-size:15px; }
+      input[type="file"] { background:#0f1115; color:#e6e9f2; }
+      input[type="number"], select { background:#121721; color:#e6e9f2; }
+      button { background:#4ea1ff; color:#0b0f1c; font-weight:700; cursor:pointer; }
+      button:hover { background:#76b8ff; }
+      button.secondary { background:#2a3141; color:#d6def5; }
+      .inline-buttons { display:flex; gap:12px; margin-top:18px; }
+      .hint { font-size:13px; color:#9aa3ba; margin-top:20px; line-height:1.6; }
+      .messages { margin-top:16px; color:#ffc470; font-size:14px; }
+      .error { margin-bottom:16px; color:#ff8080; }
+      .options-grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:14px 18px; }
+      .options-grid label { margin-bottom:0; }
+      .checkbox-row { display:flex; align-items:center; gap:8px; margin-top:12px; color:#c7d1ec; font-size:14px; }
+      .checkbox-row input { width:auto; margin-top:0; }
+      .preview-panel h2 { font-size:18px; color:#a6b5d9; }
+      .preview-box { position:relative; flex:1; background:#101621; border-radius:12px; min-height:640px; max-height:90vh; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+      .preview-box img { width:100%; height:100%; object-fit:contain; }
+      .preview-box canvas { position:absolute; top:0; left:0; width:100%; height:100%; cursor:crosshair; }
+      .preview-placeholder { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#56607a; font-size:14px; pointer-events:none; }
+      .component-controls { display:flex; flex-direction:column; gap:10px; }
+      .component-list { display:flex; flex-wrap:wrap; gap:8px; }
+      .component-list button { width:auto; padding:8px 12px; background:#2a3141; color:#d6def5; border-radius:8px; }
+      .component-list button.active { background:#4ea1ff; color:#0b0f1c; }
+      .preview-msg { font-size:13px; color:#ffc470; min-height:24px; }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <div class="form-panel">
+        <h1>GIF / PNG 制作器</h1>
+        {% if error %}
+          <div class="error">{{ error }}</div>
+        {% endif %}
+        <form id="main-form" method="post" enctype="multipart/form-data">
+          <label>选择文件（视频或 GIF）
+            <input type="file" name="video" accept="video/*,image/gif" required>
+          </label>
+          <div class="options-grid">
+            <label>帧率 (FPS)
+              <input type="number" name="fps" value="12" min="1" max="60">
+            </label>
+            <label>输出宽度（可选）
+              <input type="number" name="width" placeholder="原始宽度" min="64">
+            </label>
+            <label>透明阈值 (0-255)
+              <input type="number" name="threshold" value="128" min="0" max="255">
+            </label>
+            <label>GIF 颜色数量 (16-255)
+              <input type="number" name="colors" value="255" min="16" max="255">
+            </label>
+            <label>羽化半径
+              <input type="number" name="feather" value="0" min="0" max="10" step="0.1">
+            </label>
+            <label>扩张 / 收缩像素
+              <input type="number" name="grow" value="0" min="-10" max="10">
+            </label>
+          </div>
+          <label>抠图模型
+            <select name="model">
+              <option value="u2net" selected>U2Net 通用</option>
+              <option value="u2net_human_seg">U2Net 人像</option>
+              <option value="isnet-general-use">ISNet 通用</option>
+              <option value="isnet-anime">ISNet 二次元</option>
+            </select>
+          </label>
+          <label>导出类型
+            <select name="output_mode">
+              <option value="gif" selected>GIF 动图</option>
+              <option value="png">PNG 序列（ZIP）</option>
+            </select>
+          </label>
+          <label>抠图线程数
+            <input type="number" name="workers" value="{{ default_workers }}" min="1" max="{{ default_workers * 2 }}">
+          </label>
+          <div class="options-grid">
+            <label>左侧裁剪 (px)
+              <input type="number" name="crop_left" value="0" min="0">
+            </label>
+            <label>右侧裁剪 (px)
+              <input type="number" name="crop_right" value="0" min="0">
+            </label>
+            <label>顶部裁剪 (px)
+              <input type="number" name="crop_top" value="0" min="0">
+            </label>
+            <label>底部裁剪 (px)
+              <input type="number" name="crop_bottom" value="0" min="0">
+            </label>
+          </div>
+          <p style="margin:6px 0 0; font-size:12px; color:#9aa3ba;">上传图片时会自动导出 PNG；上传视频可选择 GIF 或 PNG。ZIP 压缩包会包含每一帧的 PNG。</p>
+          <label class="checkbox-row">
+            <input type="checkbox" name="remove_bg"> 去除背景（逐帧抠图）
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" name="remove_watermark"> 去除水印（实验）
+          </label>
+          <label>去水印笔刷半径
+            <input type="number" name="watermark_radius" value="4" min="1" max="32">
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" name="pingpong"> 往返循环（正播 + 倒播）
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" name="optimize"> GIF 优化压缩（体积更小，但耗时更久）
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" name="legacy_flow"> 跳过帧检查（沿用旧流程直接合成）
+          </label>
+          <input type="hidden" name="component_bbox" id="component_bbox">
+          <input type="hidden" name="watermark_boxes" id="watermark_boxes">
+          <div class="inline-buttons">
+            <button type="button" id="preview-btn">生成预览</button>
+            <button type="submit">开始转换</button>
+          </div>
+        </form>
+        <p class="hint">
+          提示：修改任意参数后会在 0.6 秒后自动刷新预览，也可以手动点击“生成预览”。通过输入或拖拽裁剪边距实时确认裁剪效果，满意后再开始转换。
+        </p>
+      </div>
+      <div class="preview-panel">
+        <h2>预览</h2>
+        <div class="preview-box" id="preview-box">
+          <img id="preview-image" alt="预览图" src="" />
+          <canvas id="preview-overlay"></canvas>
+          <div class="preview-placeholder" id="preview-placeholder">请先选择视频或 GIF 文件</div>
+        </div>
+        <div class="component-controls">
+          <div class="component-list" id="component-list"></div>
+          <div class="inline-buttons">
+            <button type="button" class="secondary" id="clear-component" style="display:none">清除主体选区</button>
+          </div>
+          <div class="inline-buttons">
+            <button type="button" class="secondary" id="detect-watermark">识别水印</button>
+            <button type="button" id="apply-watermark">去除水印</button>
+          </div>
+          <div class="component-list" id="watermark-list"></div>
+          <div class="inline-buttons">
+            <button type="button" class="secondary" id="clear-watermark" style="display:none">清除水印选区</button>
+          </div>
+          <div class="preview-msg" id="preview-msg"></div>
+        </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const form = document.getElementById('main-form');
+      const previewBtn = document.getElementById('preview-btn');
+      const detectWatermarkBtn = document.getElementById('detect-watermark');
+      const applyWatermarkBtn = document.getElementById('apply-watermark');
+      const removeWatermarkCheckbox = form.remove_watermark;
+      const watermarkRadiusInput = form.watermark_radius;
+      const previewImg = document.getElementById('preview-image');
+      const previewPlaceholder = document.getElementById('preview-placeholder');
+      const previewBox = document.getElementById('preview-box');
+      const previewOverlay = document.getElementById('preview-overlay');
+      const previewMsg = document.getElementById('preview-msg');
+      const componentListEl = document.getElementById('component-list');
+      const clearComponentBtn = document.getElementById('clear-component');
+      const componentInput = document.getElementById('component_bbox');
+      const watermarkListEl = document.getElementById('watermark-list');
+      const clearWatermarkBtn = document.getElementById('clear-watermark');
+      const watermarkInput = document.getElementById('watermark_boxes');
+      const cropInputs = {
+        left: form.crop_left,
+        right: form.crop_right,
+        top: form.crop_top,
+        bottom: form.crop_bottom,
+      };
+
+      let previewTimer = null;
+      let lastSignature = '';
+      let components = [];
+      let watermarks = [];
+      let imageSize = { width: 0, height: 0 };
+      let selectedComponentId = null;
+      let cropBox = null;
+      let dragState = null;
+
+      window.onerror = (message, source, lineno, colno, error) => {
+        if (previewMsg) {
+          previewMsg.textContent = `脚本错误: ${message}`;
+        }
+        return false;
+      };
+
+      const buildFormData = () => {
+        const fd = new FormData();
+        const fileInput = form.elements['video'];
+        const file = fileInput && fileInput.files && fileInput.files[0];
+        if (!file) return null;
+        fd.append('video', file);
+        ['fps','width','threshold','feather','grow','colors','model','output_mode','workers','crop_left','crop_right','crop_top','crop_bottom','watermark_radius'].forEach((name) => {
+          const control = form.elements[name];
+          if (control && control.value !== undefined) {
+            fd.append(name, control.value);
+          }
+        });
+        if (form.remove_bg.checked) fd.append('remove_bg', 'on');
+        if (removeWatermarkCheckbox && removeWatermarkCheckbox.checked) fd.append('remove_watermark', 'on');
+        if (form.pingpong && form.pingpong.checked) fd.append('pingpong', 'on');
+        if (form.optimize && form.optimize.checked) fd.append('optimize', 'on');
+        if (form.legacy_flow && form.legacy_flow.checked) fd.append('legacy_flow', 'on');
+        if (componentInput.value) fd.append('component_bbox', componentInput.value);
+        if (watermarkInput.value) fd.append('watermark_boxes', watermarkInput.value);
+        return fd;
+      };
+
+      const resetSelection = () => {
+        selectedComponentId = null;
+        componentInput.value = '';
+        renderComponentList();
+        watermarks = [];
+        watermarkInput.value = '';
+        renderWatermarkList();
+        drawOverlay(true);
+      };
+
+      const schedulePreview = (preserveSelection = false) => {
+        if (!preserveSelection) {
+          resetSelection();
+        }
+        if (previewTimer) clearTimeout(previewTimer);
+        previewTimer = setTimeout(() => runPreview({ preserveSelection }), 600);
+      };
+
+      const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+      const sanitizeMargin = (value) => {
+        const num = Number(value);
+        if (!Number.isFinite(num) || num < 0) return 0;
+        return Math.floor(num);
+      };
+
+      const updateCropBoxFromInputs = () => {
+        if (!imageSize.width || !imageSize.height) {
+          cropBox = null;
+          drawOverlay(true);
+          return;
+        }
+        const left = sanitizeMargin(cropInputs.left.value);
+        const right = sanitizeMargin(cropInputs.right.value);
+        const top = sanitizeMargin(cropInputs.top.value);
+        const bottom = sanitizeMargin(cropInputs.bottom.value);
+
+        const maxX = imageSize.width;
+        const maxY = imageSize.height;
+
+        const x1 = clamp(left, 0, Math.max(0, maxX - 1));
+        const y1 = clamp(top, 0, Math.max(0, maxY - 1));
+        const maxRight = Math.max(0, maxX - x1 - 1);
+        const maxBottom = Math.max(0, maxY - y1 - 1);
+        const x2 = Math.max(x1 + 1, maxX - clamp(right, 0, maxRight));
+        const y2 = Math.max(y1 + 1, maxY - clamp(bottom, 0, maxBottom));
+        cropBox = { x1, y1, x2, y2 };
+        drawOverlay();
+      };
+
+      const syncInputsFromCropBox = () => {
+        if (!cropBox) return;
+        cropInputs.left.value = Math.round(cropBox.x1);
+        cropInputs.top.value = Math.round(cropBox.y1);
+        cropInputs.right.value = Math.max(0, Math.round(imageSize.width - cropBox.x2));
+        cropInputs.bottom.value = Math.max(0, Math.round(imageSize.height - cropBox.y2));
+      };
+
+      const toImageCoords = (event) => {
+        const rect = previewOverlay.getBoundingClientRect();
+        const x = ((event.clientX - rect.left) / rect.width) * imageSize.width;
+        const y = ((event.clientY - rect.top) / rect.height) * imageSize.height;
+        return { x, y };
+      };
+
+      const getHandleType = (pos) => {
+        if (!cropBox) return null;
+        const { x1, y1, x2, y2 } = cropBox;
+        const tolerance = Math.max(10, Math.min(imageSize.width, imageSize.height) * 0.02);
+        const nearLeft = Math.abs(pos.x - x1) <= tolerance;
+        const nearRight = Math.abs(pos.x - x2) <= tolerance;
+        const nearTop = Math.abs(pos.y - y1) <= tolerance;
+        const nearBottom = Math.abs(pos.y - y2) <= tolerance;
+        const inside = pos.x > x1 && pos.x < x2 && pos.y > y1 && pos.y < y2;
+
+        if (nearLeft && nearTop) return 'tl';
+        if (nearRight && nearTop) return 'tr';
+        if (nearLeft && nearBottom) return 'bl';
+        if (nearRight && nearBottom) return 'br';
+        if (nearLeft) return 'left';
+        if (nearRight) return 'right';
+        if (nearTop) return 'top';
+        if (nearBottom) return 'bottom';
+        if (inside) return 'move';
+        return null;
+      };
+
+      const cursorForHandle = (handle) => {
+        switch (handle) {
+          case 'tl':
+          case 'br':
+            return 'nwse-resize';
+          case 'tr':
+          case 'bl':
+            return 'nesw-resize';
+          case 'left':
+          case 'right':
+            return 'ew-resize';
+          case 'top':
+          case 'bottom':
+            return 'ns-resize';
+          case 'move':
+            return 'move';
+          default:
+            return 'crosshair';
+        }
+      };
+
+      const updateCursorStyle = (event) => {
+        if (!cropBox || !previewImg.src) {
+          previewOverlay.style.cursor = 'crosshair';
+          return;
+        }
+        if (dragState) {
+          previewOverlay.style.cursor = cursorForHandle(dragState.type);
+          return;
+        }
+        const pos = toImageCoords(event);
+        const handle = getHandleType(pos);
+        previewOverlay.style.cursor = cursorForHandle(handle);
+      };
+
+      const beginDrag = (event) => {
+        if (!cropBox || !previewImg.src) return;
+        const pos = toImageCoords(event);
+        const handle = getHandleType(pos);
+        if (!handle) return;
+        event.preventDefault();
+        dragState = {
+          type: handle,
+          pointerId: event.pointerId,
+          start: pos,
+          original: { ...cropBox },
+        };
+        previewOverlay.setPointerCapture(event.pointerId);
+        previewOverlay.style.cursor = cursorForHandle(handle);
+      };
+
+      const applyDrag = (event) => {
+        if (!dragState || !cropBox) {
+          updateCursorStyle(event);
+          return;
+        }
+        const pos = toImageCoords(event);
+        const { type, start, original } = dragState;
+        let { x1, y1, x2, y2 } = original;
+        const minWidth = 1;
+        const minHeight = 1;
+        const dx = pos.x - start.x;
+        const dy = pos.y - start.y;
+
+        const limit = () => {
+          x1 = clamp(x1, 0, imageSize.width - minWidth);
+          y1 = clamp(y1, 0, imageSize.height - minHeight);
+          x2 = clamp(x2, x1 + minWidth, imageSize.width);
+          y2 = clamp(y2, y1 + minHeight, imageSize.height);
+        };
+
+        switch (type) {
+          case 'move': {
+            let moveX = clamp(dx, -original.x1, imageSize.width - original.x2);
+            let moveY = clamp(dy, -original.y1, imageSize.height - original.y2);
+            x1 = original.x1 + moveX;
+            x2 = original.x2 + moveX;
+            y1 = original.y1 + moveY;
+            y2 = original.y2 + moveY;
+            break;
+          }
+          case 'left':
+          case 'tl':
+          case 'bl':
+            x1 = clamp(original.x1 + dx, 0, original.x2 - minWidth);
+            if (type === 'tl') {
+              y1 = clamp(original.y1 + dy, 0, original.y2 - minHeight);
+            }
+            if (type === 'bl') {
+              y2 = clamp(original.y2 + dy, original.y1 + minHeight, imageSize.height);
+            }
+            break;
+          case 'right':
+          case 'tr':
+          case 'br':
+            x2 = clamp(original.x2 + dx, original.x1 + minWidth, imageSize.width);
+            if (type === 'tr') {
+              y1 = clamp(original.y1 + dy, 0, original.y2 - minHeight);
+            }
+            if (type === 'br') {
+              y2 = clamp(original.y2 + dy, original.y1 + minHeight, imageSize.height);
+            }
+            break;
+          case 'top':
+            y1 = clamp(original.y1 + dy, 0, original.y2 - minHeight);
+            break;
+          case 'bottom':
+            y2 = clamp(original.y2 + dy, original.y1 + minHeight, imageSize.height);
+            break;
+          default:
+            break;
+        }
+
+        limit();
+        cropBox = { x1, y1, x2, y2 };
+        drawOverlay();
+      };
+
+      const finishDrag = (event) => {
+        if (!dragState) return;
+        if (event.pointerId !== undefined && dragState.pointerId === event.pointerId) {
+          previewOverlay.releasePointerCapture(event.pointerId);
+        }
+        syncInputsFromCropBox();
+        schedulePreview(true);
+        dragState = null;
+        updateCursorStyle(event);
+      };
+
+      const runPreview = async (options = {}) => {
+        const { detectWatermark = false, preserveSelection = false } = options;
+        const previousSelections = new Map();
+        if (preserveSelection && watermarks.length) {
+          watermarks.forEach((wm) => {
+            const bbox = getWatermarkBbox(wm);
+            if (!bbox) return;
+            previousSelections.set(watermarkKey(bbox.map((value) => Math.round(Number(value)))), wm.selected !== false);
+          });
+        } else {
+          selectedComponentId = null;
+          componentInput.value = '';
+          renderComponentList();
+          watermarks = [];
+          watermarkInput.value = '';
+          renderWatermarkList();
+          drawOverlay(true);
+        }
+
+        const data = buildFormData();
+        if (!data) {
+          previewMsg.textContent = '请先选择文件才能预览';
+          previewPlaceholder.style.display = 'flex';
+          previewImg.src = '';
+          drawOverlay(true);
+          return;
+        }
+
+        const hasSelection = Boolean(watermarkInput.value && watermarkInput.value.length);
+        const detectNow = detectWatermark || ((removeWatermarkCheckbox && removeWatermarkCheckbox.checked) && !hasSelection);
+        if (detectWatermark) {
+          lastSignature = '';
+        }
+        if (detectNow) {
+          if (typeof data.delete === 'function') data.delete('detect_watermark');
+          data.append('detect_watermark', 'on');
+        }
+
+        const signature = Array.from(data.entries()).map(([k, v]) => `${k}:${v}`).join('|');
+        if (signature === lastSignature && !detectWatermark) return;
+        lastSignature = signature;
+
+        previewBtn.disabled = true;
+        previewBtn.textContent = '生成中...';
+        previewMsg.textContent = '正在准备预览...';
+        previewPlaceholder.style.display = 'flex';
+        previewImg.src = '';
+        components = [];
+        renderComponentList();
+        drawOverlay(true);
+
+        try {
+          const res = await fetch('/preview', { method: 'POST', body: data });
+          const json = await res.json();
+          if (!res.ok || json.error) throw new Error(json.error || '预览失败');
+
+          components = json.components || [];
+          imageSize = { width: json.width, height: json.height };
+          const rawWatermarks = json.watermarks || [];
+          watermarks = rawWatermarks
+            .map((wm, index) => {
+              const bboxRaw = getWatermarkBbox(wm);
+              if (!Array.isArray(bboxRaw) || bboxRaw.length !== 4) return null;
+              const bbox = bboxRaw.map((value) => Math.round(Number(value)));
+              const key = watermarkKey(bbox);
+              const selected = previousSelections.has(key) ? previousSelections.get(key) : true;
+              const base = Array.isArray(wm) ? {} : { ...wm };
+              const area = base.area && Number(base.area) > 0 ? Number(base.area) : Math.max(1, (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]));
+              const score = typeof base.score === 'number' ? base.score : 1.0;
+              return { ...base, id: base.id ?? index + 1, bbox, area, score, selected };
+            })
+            .filter(Boolean);
+
+          renderComponentList();
+          renderWatermarkList();
+          updateCropBoxFromInputs();
+          previewImg.onload = () => {
+            previewPlaceholder.style.display = 'none';
+            drawOverlay();
+          };
+          previewImg.src = json.image;
+
+          const componentMsg = components.length
+            ? '检测到主体，可点击下方按钮仅保留该区域。'
+            : '未检测到明显主体，可调整阈值或模型后重试。';
+          let watermarkMsg = '';
+          if (detectNow) {
+            watermarkMsg = watermarks.length
+              ? ` 检测到 ${watermarks.length} 处疑似水印，可在下方勾选需要去除的区域。`
+              : ' 未检测到明显水印，可尝试手动框选。';
+          } else if (removeWatermarkCheckbox && removeWatermarkCheckbox.checked) {
+            const selectedCount = watermarks.filter((wm) => wm.selected !== false).length;
+            watermarkMsg = selectedCount
+              ? ` 已选择 ${selectedCount} 处水印，将在处理时统一去除。`
+              : ' 当前未选择水印，将跳过自动去除。';
+          }
+          previewMsg.textContent = componentMsg + watermarkMsg;
+        } catch (err) {
+          previewImg.src = '';
+          previewMsg.textContent = err.message;
+          previewPlaceholder.style.display = 'flex';
+          components = [];
+          renderComponentList();
+          watermarks = [];
+          renderWatermarkList();
+          lastSignature = '';
+        } finally {
+          previewBtn.disabled = false;
+          previewBtn.textContent = '生成预览';
+        }
+      };
+
+function renderComponentList() {
+        componentListEl.innerHTML = '';
+        if (!components.length) {
+          clearComponentBtn.style.display = 'none';
+          return;
+        }
+        components.forEach((comp, index) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = `主体 ${index + 1}`;
+          btn.className = comp.id === selectedComponentId ? 'active' : '';
+          btn.addEventListener('click', () => selectComponent(comp));
+          componentListEl.appendChild(btn);
+        });
+        clearComponentBtn.style.display = 'inline-block';
+      }
+
+      function watermarkKey(bbox) {
+        return bbox.map((value) => Math.round(Number(value))).join(',');
+      }
+
+      function getWatermarkBbox(wm) {
+        if (Array.isArray(wm)) return wm;
+        if (wm && Array.isArray(wm.bbox)) return wm.bbox;
+        return null;
+      }
+
+      function updateWatermarkInput() {
+        if (!watermarkInput) return;
+        const selected = watermarks
+          .filter((wm) => wm && wm.selected !== false)
+          .map((wm) => {
+            const bbox = getWatermarkBbox(wm);
+            return bbox ? bbox.map((value) => Math.round(Number(value))) : null;
+          })
+          .filter(Boolean);
+        watermarkInput.value = selected.length ? JSON.stringify(selected) : '';
+        if (clearWatermarkBtn) {
+          clearWatermarkBtn.style.display = watermarks.length ? 'inline-block' : 'none';
+        }
+      }
+
+      function renderWatermarkList() {
+        if (!watermarkListEl) return;
+        watermarkListEl.innerHTML = '';
+        if (!watermarks.length) {
+          if (clearWatermarkBtn) clearWatermarkBtn.style.display = 'none';
+          updateWatermarkInput();
+          return;
+        }
+        watermarks.forEach((wm, index) => {
+          const bbox = getWatermarkBbox(wm);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = `水印 ${index + 1}`;
+          btn.className = wm && wm.selected === false ? '' : 'active';
+          btn.addEventListener('click', () => {
+            if (wm) wm.selected = wm.selected === false;
+            renderWatermarkList();
+            drawOverlay();
+          });
+          watermarkListEl.appendChild(btn);
+        });
+        if (clearWatermarkBtn) clearWatermarkBtn.style.display = 'inline-block';
+        updateWatermarkInput();
+      }
+
+      function clearWatermarkSelection() {
+        watermarks.forEach((wm) => {
+          if (wm) wm.selected = false;
+        });
+        renderWatermarkList();
+        drawOverlay();
+      }
+
+      const selectComponent = (comp) => {
+        selectedComponentId = comp.id;
+        componentInput.value = JSON.stringify(comp.bbox);
+        renderComponentList();
+        drawOverlay();
+        previewMsg.textContent = `已选择主体 ${comp.id}，将仅保留该区域。`;
+      };
+
+      const clearComponent = () => {
+        selectedComponentId = null;
+        componentInput.value = '';
+        renderComponentList();
+        drawOverlay();
+        previewMsg.textContent = '已清除主体选区。';
+      };
+
+      const drawOverlay = (clearOnly = false) => {
+        const ctx = previewOverlay.getContext('2d');
+        const rect = previewBox.getBoundingClientRect();
+        previewOverlay.width = rect.width;
+        previewOverlay.height = rect.height;
+        ctx.clearRect(0, 0, previewOverlay.width, previewOverlay.height);
+        if (clearOnly || !previewImg.src || !imageSize.width || !imageSize.height) return;
+
+        const scaleX = previewOverlay.width / imageSize.width;
+        const scaleY = previewOverlay.height / imageSize.height;
+
+        if (cropBox) {
+          const x = cropBox.x1 * scaleX;
+          const y = cropBox.y1 * scaleY;
+          const w = (cropBox.x2 - cropBox.x1) * scaleX;
+          const h = (cropBox.y2 - cropBox.y1) * scaleY;
+          const fullCover = cropBox.x1 <= 0 && cropBox.y1 <= 0 && cropBox.x2 >= imageSize.width && cropBox.y2 >= imageSize.height;
+
+          if (!fullCover) {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+            ctx.fillRect(0, 0, previewOverlay.width, previewOverlay.height);
+            ctx.clearRect(x, y, w, h);
+          }
+
+          ctx.save();
+          ctx.lineWidth = 2;
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#4ea1ff';
+          ctx.strokeRect(x, y, w, h);
+
+          const handleSize = Math.max(8, Math.min(16, Math.min(w, h) * 0.12));
+          const half = handleSize / 2;
+          const handlePoints = [
+            [x, y],
+            [x + w / 2, y],
+            [x + w, y],
+            [x, y + h / 2],
+            [x + w, y + h / 2],
+            [x, y + h],
+            [x + w / 2, y + h],
+            [x + w, y + h],
+          ];
+          ctx.fillStyle = '#4ea1ff';
+          handlePoints.forEach(([hx, hy]) => {
+            ctx.fillRect(hx - half, hy - half, handleSize, handleSize);
+          });
+          ctx.restore();
+        }
+
+        if (components.length) {
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([6, 4]);
+          components.forEach((comp) => {
+            const [x1, y1, x2, y2] = comp.bbox;
+            const x = x1 * scaleX;
+            const y = y1 * scaleY;
+            const w = (x2 - x1) * scaleX;
+            const h = (y2 - y1) * scaleY;
+            ctx.strokeStyle = comp.id === selectedComponentId ? '#4ea1ff' : '#888aa0';
+            ctx.strokeRect(x, y, w, h);
+          });
+        }
+        if (watermarks.length) {
+          watermarks.forEach((wm) => {
+            const bbox = getWatermarkBbox(wm);
+            if (!Array.isArray(bbox) || bbox.length !== 4) return;
+            const [x1, y1, x2, y2] = bbox;
+            const x = x1 * scaleX;
+            const y = y1 * scaleY;
+            const w = (x2 - x1) * scaleX;
+            const h = (y2 - y1) * scaleY;
+            if (w <= 0 || h <= 0) return;
+            const isSelected = wm && wm.selected !== false;
+            ctx.setLineDash(isSelected ? [] : [4, 4]);
+            ctx.lineWidth = isSelected ? 2 : 1.5;
+            ctx.strokeStyle = isSelected ? '#ff8c69' : '#6c728f';
+            ctx.fillStyle = isSelected ? 'rgba(255, 140, 105, 0.25)' : 'rgba(120, 133, 168, 0.18)';
+            ctx.fillRect(x, y, w, h);
+            ctx.strokeRect(x, y, w, h);
+          });
+          ctx.setLineDash([]);
+        }
+      };
+
+      form.addEventListener('change', (e) => {
+        if (e.target.name === 'video') {
+          lastSignature = '';
+          resetSelection();
+          updateCropBoxFromInputs();
+          schedulePreview();
+          return;
+        }
+        if (['crop_left', 'crop_right', 'crop_top', 'crop_bottom'].includes(e.target.name)) {
+          updateCropBoxFromInputs();
+          schedulePreview(true);
+          return;
+        }
+        schedulePreview();
+      });
+
+      form.addEventListener('input', (e) => {
+        if (['crop_left', 'crop_right', 'crop_top', 'crop_bottom'].includes(e.target.name)) {
+          updateCropBoxFromInputs();
+        }
+      });
+
+      previewOverlay.addEventListener('pointerdown', beginDrag);
+      previewOverlay.addEventListener('pointermove', (event) => {
+        applyDrag(event);
+      });
+      previewOverlay.addEventListener('pointerup', finishDrag);
+      previewOverlay.addEventListener('pointercancel', finishDrag);
+      previewOverlay.addEventListener('pointerleave', (event) => {
+        if (!dragState) updateCursorStyle(event);
+      });
+
+      previewBtn.addEventListener('click', () => runPreview());
+      clearComponentBtn.addEventListener('click', clearComponent);
+      if (detectWatermarkBtn) detectWatermarkBtn.addEventListener('click', () => runPreview({ detectWatermark: true, preserveSelection: true }));
+      if (applyWatermarkBtn) applyWatermarkBtn.addEventListener('click', () => {
+        if (removeWatermarkCheckbox) removeWatermarkCheckbox.checked = true;
+        runPreview({ preserveSelection: true });
+      });
+      if (clearWatermarkBtn) clearWatermarkBtn.addEventListener('click', clearWatermarkSelection);
+      if (removeWatermarkCheckbox) removeWatermarkCheckbox.addEventListener('change', (event) => {
+        if (!event.target.checked) {
+          clearWatermarkSelection();
+          watermarkInput.value = '';
+        }
+      });
+      window.addEventListener('resize', () => drawOverlay());
+
+      updateCropBoxFromInputs();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>转换完成</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/modern-css-reset/dist/reset.min.css">
+    <style>
+      body { font-family: 'Segoe UI', sans-serif; background:#0f1115; color:#e6e9f2; min-height:100vh; display:flex; justify-content:center; padding:40px; }
+      .panel { width: 420px; background:#181d27; border-radius:16px; padding:32px; box-shadow:0 16px 40px rgba(0,0,0,.35); text-align:center; }
+      h1 { font-size:24px; margin-bottom:12px; }
+      a.download { display:inline-block; margin-top:24px; padding:12px 20px; border-radius:10px; background:#4ea1ff; color:#0b0f1c; text-decoration:none; font-weight:700; }
+      a.download:hover { background:#76b8ff; }
+      .meta { margin-top:16px; color:#9aa3ba; font-size:14px; }
+      a.back { display:block; margin-top:24px; color:#8aa7ff; text-decoration:none; }
+    </style>
+  </head>
+  <body>
+    <div class="panel">
+      <h1>转换完成 ✅</h1>
+      <p>文件已准备就绪，点击下方按钮下载 GIF。</p>
+      <a class="download" href="{{ download_url }}">下载文件</a>
+      <div class="meta">大小：{{ (file_size / 1024)|round(1) }} KB</div>
+      <a class="back" href="{{ url_for('index') }}">返回继续转换</a>
+    </div>
+  </body>
+</html>
