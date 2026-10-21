@@ -1,7 +1,10 @@
 Flask==3.0.0
 Werkzeug==3.0.1
+waitress==3.0.0
 Pillow==11.0.0
-rembg==2.0.57
-scipy==1.15.3
 numpy==2.2.6
+scipy==1.15.3
 opencv-python-headless==4.10.0.84
+rembg==2.0.57
+onnxruntime==1.22.0
+imageio-ffmpeg==0.6.0

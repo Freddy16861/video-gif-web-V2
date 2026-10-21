@@ -1,0 +1,12 @@
+/* Minimal reset (replaces the former CDN reset) + shared theme. */
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body { line-height: 1.5; -webkit-font-smoothing: antialiased; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; background: #0f1115; color: #e6e9f2; min-height: 100vh; }
+img, picture, video, canvas, svg { display: block; max-width: 100%; }
+input, button, textarea, select { font: inherit; }
+p, h1, h2, h3 { overflow-wrap: break-word; }
+a { color: #8aa7ff; text-decoration: none; }
+code { font-family: Consolas, monospace; font-size: 0.9em; }
+button:disabled { opacity: 0.6; cursor: not-allowed; }
+.hidden { display: none !important; }

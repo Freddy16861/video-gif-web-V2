@@ -1,0 +1,11 @@
+{
+  "name": "video-gif-web-v2",
+  "frontendUrl": "http://127.0.0.1:5057/",
+  "requiredFiles": ["app.py", ".venv/Scripts/python.exe", "gifweb/__init__.py"],
+  "services": [{
+    "id": "web", "command": "{root}/.venv/Scripts/python.exe",
+    "arguments": ["{root}/app.py"],
+    "port": 5057, "url": "http://127.0.0.1:5057/healthz",
+    "marker": "video-gif-web ok", "environment": {"GIFWEB_PORT": "5057", "PYTHONUNBUFFERED": "1", "PYTHONUTF8": "1"}
+  }]
+}
