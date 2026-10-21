@@ -25,5 +25,47 @@
     return response.json().catch(() => ({}));
   }
 
-  window.GifWeb = { errorMessage, postJson };
+  function toast(message, type = 'info', duration = 3200) {
+    const host = document.getElementById('toast');
+    if (!host) return;
+    const node = document.createElement('div');
+    node.className = `toast ${type}`;
+    node.textContent = message;
+    host.appendChild(node);
+    setTimeout(() => {
+      node.style.opacity = '0';
+      node.style.transform = 'translateY(8px)';
+      setTimeout(() => node.remove(), 260);
+    }, duration);
+  }
+
+  window.GifWeb = { errorMessage, postJson, toast };
+
+  // ---- theme toggle (auto -> follows system until the user picks one) ----
+  const root = document.documentElement;
+  document.querySelectorAll('[data-theme-toggle]').forEach((themeBtn) => {
+    themeBtn.addEventListener('click', () => {
+      const current = root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      const next = current === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = next;
+      try { localStorage.setItem('gifweb-theme', next); } catch (_) { /* private mode */ }
+    });
+  });
+
+  // ---- service status pill ----
+  const pill = document.getElementById('health-pill');
+  if (pill) {
+    const check = async () => {
+      try {
+        const res = await fetch('/healthz', { cache: 'no-store' });
+        if (!res.ok) throw new Error();
+        pill.className = 'pill';
+        pill.textContent = '服务运行中';
+      } catch (_) {
+        pill.className = 'pill error';
+        pill.textContent = '服务已断开';
+      }
+    };
+    setInterval(check, 15000);
+  }
 })();

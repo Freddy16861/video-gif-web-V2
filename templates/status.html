@@ -1,21 +1,32 @@
 {% extends "base.html" %}
-{% block title %}处理中…{% endblock %}
+{% import "_parts.html" as ui %}
+{% block title %}处理进度 · 动图工坊{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/status.css') }}">{% endblock %}
 {% block body_attrs %} data-job-id="{{ job_id }}" data-index-url="{{ url_for('pages.index') }}"{% endblock %}
 {% block body %}
-    <div class="panel">
-      <h1>处理中...</h1>
-      <div class="progress-wrap">
-        <div class="progress-bar"><span id="bar" style="width:0%"></span></div>
-        <div class="status-line">状态：<strong id="status">排队中</strong></div>
-        <div class="status-line">当前步骤：<span id="message">等待开始</span></div>
+<div class="shell">
+  <header>
+    {{ ui.brand() }}
+    {{ ui.topbar_actions() }}
+  </header>
+  <main class="status-wrap">
+    <section class="card status-card">
+      <p class="eyebrow">任务进度</p>
+      <h1 id="headline">正在处理</h1>
+      <p class="job-id">任务 <code>{{ job_id[:8] }}</code></p>
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span id="bar" style="width:0%"></span></div>
+      <dl class="facts">
+        <div><dt>状态</dt><dd><span class="pill info" id="status">排队中</span></dd></div>
+        <div><dt>当前步骤</dt><dd id="message">等待开始</dd></div>
+      </dl>
+      <div id="error" class="error-card" style="display:none" role="alert"></div>
+      <div class="actions">
+        <a id="download" class="primary-button" style="display:none" href="#">下载结果</a>
+        <a id="review-link" class="quiet-button" href="{{ url_for('pages.review_page', job_id=job_id) }}" style="display:none">返回逐帧检查</a>
+        <a class="quiet-button" href="{{ url_for('pages.index') }}">返回重新上传</a>
       </div>
-      <div id="error" class="error" style="display:none"></div>
-      <a id="download" class="button" style="display:none" href="#">下载结果</a>
-      <div class="status-line" style="text-align:center; margin-top:28px;">
-        <a id="review-link" href="{{ url_for('pages.review_page', job_id=job_id) }}" style="display:none">返回逐帧检查</a>
-        <a href="{{ url_for('pages.index') }}">返回重新上传</a>
-      </div>
-    </div>
+    </section>
+  </main>
+</div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/status.js') }}"></script>{% endblock %}

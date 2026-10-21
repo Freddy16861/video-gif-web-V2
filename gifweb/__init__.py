@@ -63,7 +63,8 @@ def create_app(settings: Optional[Settings] = None, *, start_background: bool = 
 
     app = Flask(__name__, static_folder=str(BASE_DIR / "static"), template_folder=str(BASE_DIR / "templates"))
     app.url_map.converters["jobid"] = JobIdConverter
-    app.config.update(SECRET_KEY=_secret_key(settings), MAX_CONTENT_LENGTH=settings.max_upload_mb * 1024 * 1024)
+    app.config.update(SECRET_KEY=_secret_key(settings), MAX_CONTENT_LENGTH=settings.max_upload_mb * 1024 * 1024,
+                      TEMPLATES_AUTO_RELOAD=True)
 
     store = JobStore(settings.state_dir)
     restored = store.load()

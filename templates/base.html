@@ -4,11 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}GIF / WebP / PNG 制作器{% endblock %}</title>
+    <script>
+      /* apply the saved theme before first paint to avoid a flash */
+      try { var t = new URLSearchParams(location.search).get('theme') || localStorage.getItem('gifweb-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+    </script>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23206747'/%3E%3Crect x='6' y='10' width='15' height='12' rx='2' fill='none' stroke='white' stroke-width='2'/%3E%3Cpath d='M25 12v8' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
     {% block head %}{% endblock %}
   </head>
   <body{% block body_attrs %}{% endblock %}>
     {% block body %}{% endblock %}
+    <div id="toast" class="toast-container" role="status" aria-live="polite"></div>
     <script src="{{ url_for('static', filename='js/common.js') }}"></script>
     {% block scripts %}{% endblock %}
   </body>

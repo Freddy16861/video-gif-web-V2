@@ -99,6 +99,10 @@ def test_download_blocks_path_traversal(client, services):
 def test_video_review_and_finalize_flow(client, services):
     job_id = job_id_from(upload(client, "clip.gif", gif_bytes(4), fps="10", output_mode="gif"))
     assert client.get(f"/status/{job_id}/data").get_json()["status"] == "review"
+    review = client.get(f"/review/{job_id}")
+    assert review.status_code == 200 and b'id="frames-grid"' in review.data and b'id="finalize-btn"' in review.data
+    status = client.get(f"/status/{job_id}")
+    assert status.status_code == 200 and b'id="bar"' in status.data
     listing = client.get(f"/frames/{job_id}").get_json()
     assert listing["frame_count"] == 4
     first = listing["frames"][0]

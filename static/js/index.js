@@ -482,8 +482,13 @@ function renderComponentList() {
         previewMsg.textContent = '已清除主体选区。';
       };
 
+      const themeColor = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+
       const drawOverlay = (clearOnly = false) => {
         const ctx = previewOverlay.getContext('2d');
+        const accent = themeColor('--accent', '#206747');
+        const muted = themeColor('--muted', '#707a74');
+        const warn = themeColor('--warn', '#916114');
         const rect = previewBox.getBoundingClientRect();
         previewOverlay.width = rect.width;
         previewOverlay.height = rect.height;
@@ -501,7 +506,7 @@ function renderComponentList() {
           const fullCover = cropBox.x1 <= 0 && cropBox.y1 <= 0 && cropBox.x2 >= imageSize.width && cropBox.y2 >= imageSize.height;
 
           if (!fullCover) {
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+            ctx.fillStyle = 'rgba(10, 20, 15, 0.5)';
             ctx.fillRect(0, 0, previewOverlay.width, previewOverlay.height);
             ctx.clearRect(x, y, w, h);
           }
@@ -509,7 +514,7 @@ function renderComponentList() {
           ctx.save();
           ctx.lineWidth = 2;
           ctx.setLineDash([]);
-          ctx.strokeStyle = '#4ea1ff';
+          ctx.strokeStyle = accent;
           ctx.strokeRect(x, y, w, h);
 
           const handleSize = Math.max(8, Math.min(16, Math.min(w, h) * 0.12));
@@ -524,7 +529,7 @@ function renderComponentList() {
             [x + w / 2, y + h],
             [x + w, y + h],
           ];
-          ctx.fillStyle = '#4ea1ff';
+          ctx.fillStyle = accent;
           handlePoints.forEach(([hx, hy]) => {
             ctx.fillRect(hx - half, hy - half, handleSize, handleSize);
           });
@@ -540,7 +545,7 @@ function renderComponentList() {
             const y = y1 * scaleY;
             const w = (x2 - x1) * scaleX;
             const h = (y2 - y1) * scaleY;
-            ctx.strokeStyle = comp.id === selectedComponentId ? '#4ea1ff' : '#888aa0';
+            ctx.strokeStyle = comp.id === selectedComponentId ? accent : muted;
             ctx.strokeRect(x, y, w, h);
           });
         }
@@ -557,8 +562,8 @@ function renderComponentList() {
             const isSelected = wm && wm.selected !== false;
             ctx.setLineDash(isSelected ? [] : [4, 4]);
             ctx.lineWidth = isSelected ? 2 : 1.5;
-            ctx.strokeStyle = isSelected ? '#ff8c69' : '#6c728f';
-            ctx.fillStyle = isSelected ? 'rgba(255, 140, 105, 0.25)' : 'rgba(120, 133, 168, 0.18)';
+            ctx.strokeStyle = isSelected ? warn : muted;
+            ctx.fillStyle = isSelected ? 'rgba(200, 140, 30, 0.28)' : 'rgba(120, 130, 125, 0.16)';
             ctx.fillRect(x, y, w, h);
             ctx.strokeRect(x, y, w, h);
           });
@@ -649,7 +654,7 @@ function renderComponentList() {
   };
 
   const renderPresets = (selected) => {
-    select.innerHTML = '<option value="">— 参数预设 —</option>';
+    select.innerHTML = '<option value="">参数预设</option>';
     Object.keys(presets).sort().forEach((name) => {
       const option = document.createElement('option');
       option.value = name;
@@ -701,4 +706,21 @@ function renderComponentList() {
   });
 
   refresh();
+})();
+
+/* ---- drop zone: show the chosen file name, keep overlay colours in sync with the theme ---- */
+(() => {
+  const zone = document.getElementById('dropzone');
+  const title = document.getElementById('dz-title');
+  const input = form.elements['video'];
+  const idle = title.textContent;
+  const sync = () => {
+    const file = input.files && input.files[0];
+    zone.classList.toggle('has-file', Boolean(file));
+    title.textContent = file ? file.name : idle;
+  };
+  input.addEventListener('change', sync);
+  ['dragenter', 'dragover'].forEach((type) => zone.addEventListener(type, () => zone.classList.add('is-over')));
+  ['dragleave', 'drop'].forEach((type) => zone.addEventListener(type, () => zone.classList.remove('is-over')));
+  new MutationObserver(() => drawOverlay()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 })();

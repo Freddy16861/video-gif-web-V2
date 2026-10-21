@@ -48,6 +48,8 @@
         elements.total.textContent = frames.length;
         elements.keep.textContent = frames.length - deleted;
         elements.confirmed.textContent = confirmed;
+        const dock = document.getElementById('dock-summary');
+        if (dock) dock.textContent = `保留 ${frames.length - deleted} / ${frames.length} 帧，已确认 ${confirmed} 帧`;
       }
 
       function setGlobalFormDefaults(jobData) {
@@ -98,8 +100,8 @@
         elements.grid.innerHTML = '';
         if (!state.frames.length) {
           const empty = document.createElement('div');
-          empty.textContent = '暂无帧数据，请稍后刷新。';
-          empty.style.color = '#9aa3ba';
+          empty.textContent = '暂无帧数据。可以点击左侧“刷新帧列表”，或返回首页重新上传。';
+          empty.className = 'empty';
           elements.grid.appendChild(empty);
           return;
         }
@@ -130,7 +132,15 @@
         const inputRemoveWatermark = node.querySelector('.input-remove-watermark');
         const inputWatermarkRadius = node.querySelector('.input-watermark-radius');
 
-const params = frame.params || {};
+        indexLabel.textContent = `帧 ${frame.index}`;
+        updatedLabel.textContent = frame.last_updated ? new Date(frame.last_updated).toLocaleTimeString('zh-CN', { hour12: false }) : '';
+        badgeDeleted.classList.toggle('hidden', !frame.deleted);
+        badgeConfirmed.classList.toggle('hidden', !frame.confirmed);
+        confirmToggle.checked = Boolean(frame.confirmed);
+        deleteBtn.textContent = frame.deleted ? '恢复此帧' : '删除此帧';
+        card.classList.toggle('is-deleted', Boolean(frame.deleted));
+        card.classList.toggle('is-confirmed', Boolean(frame.confirmed));
+        const params = frame.params || {};
         inputThreshold.value = params.threshold ?? state.job?.gif_settings?.threshold ?? 128;
         inputFeather.value = params.feather ?? elements.globalForm.feather.value;
         inputGrow.value = params.grow ?? elements.globalForm.grow.value;

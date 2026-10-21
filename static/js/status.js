@@ -9,6 +9,9 @@
   const downloadEl = document.getElementById('download');
   const errorEl = document.getElementById('error');
   const reviewLink = document.getElementById('review-link');
+  const headline = document.getElementById('headline');
+  const pillTone = { queued: 'info', running: 'info', finalizing: 'info', review: 'warn', completed: '', failed: 'error' };
+  const headlines = { queued: '排队中', running: '正在处理', finalizing: '正在生成文件', review: '处理完成，进入检查', completed: '已完成', failed: '处理失败' };
 
   function labelFor(url) {
     const name = (new URL(url, location.href).searchParams.get('filename') || '').toLowerCase();
@@ -32,6 +35,8 @@
       if (!res.ok) throw new Error('无法获取任务状态');
       const data = await res.json();
       statusEl.textContent = statusMap[data.status] || data.status;
+      statusEl.className = `pill ${pillTone[data.status] ?? 'info'}`.trim();
+      headline.textContent = headlines[data.status] || '正在处理';
       messageEl.textContent = data.message || '';
       barEl.style.width = `${data.progress || 0}%`;
 
@@ -43,8 +48,8 @@
       if (data.status === 'completed' && data.download_url) {
         downloadEl.href = data.download_url;
         downloadEl.textContent = labelFor(data.download_url);
-        downloadEl.style.display = 'inline-block';
-        if (data.review_url) reviewLink.style.display = 'inline';
+        downloadEl.style.display = 'inline-flex';
+        if (data.review_url) reviewLink.style.display = 'inline-flex';
         clearInterval(timer);
       }
       if (data.status === 'failed') {

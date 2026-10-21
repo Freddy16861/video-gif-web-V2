@@ -1,0 +1,18 @@
+{% macro brand() -%}
+  <a class="brand" href="{{ url_for('pages.index') }}">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="M21 8v8"/><path d="M7 10l2.5 3L12 10l2 4"/></svg>
+    </span>
+    动图工坊
+  </a>
+{%- endmacro %}
+
+{% macro topbar_actions() -%}
+  <div class="top-actions">
+    <span class="tag">本机</span>
+    <span class="pill" id="health-pill">服务运行中</span>
+    <button type="button" class="icon-button" data-theme-toggle title="切换浅色 / 深色" aria-label="切换浅色 / 深色">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
+    </button>
+  </div>
+{%- endmacro %}

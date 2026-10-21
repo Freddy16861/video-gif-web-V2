@@ -1,132 +1,196 @@
 {% extends "base.html" %}
-{% block title %}视频 / 图片转 GIF / WebP / PNG{% endblock %}
+{% import "_parts.html" as ui %}
+{% block title %}动图工坊 · 视频转透明 GIF / WebP / PNG{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/index.css') }}">{% endblock %}
 {% block body %}
-    <div class="layout">
-      <div class="form-panel">
-        <h1>GIF / WebP / PNG 制作器</h1>
-        {% if error %}
-          <div class="error">{{ error }}</div>
-        {% endif %}
-        <form id="main-form" method="post" enctype="multipart/form-data">
-          <div class="preset-bar">
-            <select id="preset-select" aria-label="参数预设">
-              <option value="">— 参数预设 —</option>
-            </select>
-            <button type="button" class="secondary" id="preset-load">载入</button>
-            <button type="button" class="secondary" id="preset-save">保存</button>
-            <button type="button" class="secondary" id="preset-delete">删除</button>
+<div class="shell">
+  <header>
+    {{ ui.brand() }}
+    {{ ui.topbar_actions() }}
+  </header>
+
+  <section class="hero">
+    <p class="eyebrow">VIDEO · GIF · TRANSPARENT</p>
+    <h1 class="page-title">把视频做成透明背景的动图</h1>
+    <p class="page-sub">上传视频、GIF 或图片，逐帧抠图、去水印、裁剪，检查每一帧后导出 GIF、WebP、APNG 或 PNG 序列。全部在本机处理。</p>
+  </section>
+
+  {% if error %}
+    <div class="error-card" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <div class="layout">
+    <form id="main-form" class="card form-card" method="post" enctype="multipart/form-data">
+      <div class="form-body">
+        <div class="preset-bar">
+          <select id="preset-select" aria-label="参数预设">
+            <option value="">参数预设</option>
+          </select>
+          <button type="button" class="quiet-button" id="preset-load">载入</button>
+          <button type="button" class="quiet-button" id="preset-save">保存</button>
+          <button type="button" class="text-button danger-text" id="preset-delete">删除</button>
+        </div>
+
+        <label class="dropzone" id="dropzone">
+          <input type="file" name="video" accept="video/*,image/*" required>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+          <span class="dz-title" id="dz-title">拖入文件，或点击选择</span>
+          <span class="dz-sub">视频 / GIF / 图片 · 最大 {{ max_upload_mb }} MB</span>
+        </label>
+
+        <details class="group" open>
+          <summary>输出</summary>
+          <div class="group-body">
+            <label class="field">导出类型
+              <select name="output_mode">
+                {% for value, (label, _ext) in output_modes.items() %}
+                  <option value="{{ value }}"{% if value == 'gif' %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+              <small>图片会自动导出 PNG。WebP / APNG 支持半透明边缘，比 GIF 更平滑。</small>
+            </label>
+            <div class="grid-2">
+              <label class="field">帧率 (FPS)
+                <input type="number" name="fps" value="12" min="1" max="60">
+              </label>
+              <label class="field">输出宽度
+                <input type="number" name="width" placeholder="原始宽度" min="16">
+              </label>
+            </div>
+            <label class="check">
+              <input type="checkbox" name="pingpong">
+              <span>往返循环<small>正播后再倒播，循环更自然</small></span>
+            </label>
           </div>
-          <label>选择文件（视频、GIF 或图片，最大 {{ max_upload_mb }} MB）
-            <input type="file" name="video" accept="video/*,image/*" required>
-          </label>
-          <div class="options-grid">
-            <label>帧率 (FPS)
-              <input type="number" name="fps" value="12" min="1" max="60">
+        </details>
+
+        <details class="group" open>
+          <summary>抠图</summary>
+          <div class="group-body">
+            <label class="check">
+              <input type="checkbox" name="remove_bg">
+              <span>去除背景<small>逐帧抠图，首次使用某个模型需要联网下载</small></span>
             </label>
-            <label>输出宽度（可选）
-              <input type="number" name="width" placeholder="原始宽度" min="16">
+            <label class="field">抠图模型
+              <select name="model">
+                {% for value, label in model_choices %}
+                  <option value="{{ value }}"{% if value == default_model %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
             </label>
-            <label>透明阈值 (0-255)
-              <input type="number" name="threshold" value="128" min="0" max="255">
+            <div class="grid-2">
+              <label class="field">透明阈值 (0-255)
+                <input type="number" name="threshold" value="128" min="0" max="255">
+              </label>
+              <label class="field">羽化半径
+                <input type="number" name="feather" value="0" min="0" max="10" step="0.1">
+              </label>
+              <label class="field">扩张 / 收缩 (px)
+                <input type="number" name="grow" value="0" min="-10" max="10">
+              </label>
+              <label class="field">时序平滑 (0-1)
+                <input type="number" name="smooth" value="0" min="0" max="1" step="0.1">
+              </label>
+            </div>
+            <p class="field-hint">时序平滑用来减少逐帧抠图的边缘闪烁，只对静止区域生效。</p>
+            <label class="field">抠图线程数
+              <input type="number" name="workers" value="{{ default_workers }}" min="1" max="{{ default_workers * 2 }}">
             </label>
-            <label>GIF 颜色数量 (16-255)
+          </div>
+        </details>
+
+        <details class="group">
+          <summary>裁剪</summary>
+          <div class="group-body">
+            <p class="field-hint">输入边距，或直接在右侧预览里拖动边框。</p>
+            <div class="grid-2">
+              <label class="field">左侧 (px)
+                <input type="number" name="crop_left" value="0" min="0">
+              </label>
+              <label class="field">右侧 (px)
+                <input type="number" name="crop_right" value="0" min="0">
+              </label>
+              <label class="field">顶部 (px)
+                <input type="number" name="crop_top" value="0" min="0">
+              </label>
+              <label class="field">底部 (px)
+                <input type="number" name="crop_bottom" value="0" min="0">
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <details class="group">
+          <summary>去水印（实验）</summary>
+          <div class="group-body">
+            <label class="check">
+              <input type="checkbox" name="remove_watermark">
+              <span>去除水印<small>在右侧预览里识别或框选水印区域</small></span>
+            </label>
+            <label class="field">修补半径
+              <input type="number" name="watermark_radius" value="4" min="1" max="32">
+            </label>
+          </div>
+        </details>
+
+        <details class="group">
+          <summary>更多选项</summary>
+          <div class="group-body">
+            <label class="field">GIF 颜色数量 (16-255)
               <input type="number" name="colors" value="255" min="16" max="255">
             </label>
-            <label>羽化半径
-              <input type="number" name="feather" value="0" min="0" max="10" step="0.1">
+            <label class="check">
+              <input type="checkbox" name="optimize">
+              <span>GIF 优化压缩<small>体积更小，但耗时更久</small></span>
             </label>
-            <label>扩张 / 收缩像素
-              <input type="number" name="grow" value="0" min="-10" max="10">
-            </label>
-          </div>
-          <label>抠图模型
-            <select name="model">
-              {% for value, label in model_choices %}
-                <option value="{{ value }}"{% if value == default_model %} selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>导出类型
-            <select name="output_mode">
-              {% for value, (label, _ext) in output_modes.items() %}
-                <option value="{{ value }}"{% if value == 'gif' %} selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>抠图线程数
-            <input type="number" name="workers" value="{{ default_workers }}" min="1" max="{{ default_workers * 2 }}">
-          </label>
-          <label>时序平滑（0-1，减少边缘闪烁，仅抠图时生效）
-            <input type="number" name="smooth" value="0" min="0" max="1" step="0.1">
-          </label>
-          <div class="options-grid">
-            <label>左侧裁剪 (px)
-              <input type="number" name="crop_left" value="0" min="0">
-            </label>
-            <label>右侧裁剪 (px)
-              <input type="number" name="crop_right" value="0" min="0">
-            </label>
-            <label>顶部裁剪 (px)
-              <input type="number" name="crop_top" value="0" min="0">
-            </label>
-            <label>底部裁剪 (px)
-              <input type="number" name="crop_bottom" value="0" min="0">
+            <label class="check">
+              <input type="checkbox" name="legacy_flow">
+              <span>跳过逐帧检查<small>处理完直接合成并下载</small></span>
             </label>
           </div>
-          <p class="note">上传图片时会自动导出 PNG；视频可选择 GIF、WebP、APNG 或 PNG 序列（ZIP）。WebP / APNG 支持半透明边缘，效果比 GIF 更平滑。</p>
-          <label class="checkbox-row">
-            <input type="checkbox" name="remove_bg"> 去除背景（逐帧抠图）
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" name="remove_watermark"> 去除水印（实验）
-          </label>
-          <label>去水印笔刷半径
-            <input type="number" name="watermark_radius" value="4" min="1" max="32">
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" name="pingpong"> 往返循环（正播 + 倒播）
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" name="optimize"> GIF 优化压缩（体积更小，但耗时更久）
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" name="legacy_flow"> 跳过帧检查（直接合成输出）
-          </label>
-          <input type="hidden" name="component_bbox" id="component_bbox">
-          <input type="hidden" name="watermark_boxes" id="watermark_boxes">
-          <div class="inline-buttons">
-            <button type="button" id="preview-btn">生成预览</button>
-            <button type="submit">开始转换</button>
-          </div>
-        </form>
-        <p class="hint">
-          提示：修改任意参数后会在 0.6 秒后自动刷新预览，也可以手动点击“生成预览”。通过输入或拖拽裁剪边距实时确认裁剪效果，满意后再开始转换。
-        </p>
+        </details>
+
+        <input type="hidden" name="component_bbox" id="component_bbox">
+        <input type="hidden" name="watermark_boxes" id="watermark_boxes">
       </div>
-      <div class="preview-panel">
+
+      <div class="form-actions">
+        <button type="button" class="quiet-button" id="preview-btn">生成预览</button>
+        <button type="submit" class="primary-button">开始转换</button>
+      </div>
+    </form>
+
+    <aside class="card preview-card">
+      <div class="preview-head">
         <h2>预览</h2>
-        <div class="preview-box" id="preview-box">
-          <img id="preview-image" alt="预览图" src="" />
-          <canvas id="preview-overlay"></canvas>
-          <div class="preview-placeholder" id="preview-placeholder">请先选择视频、GIF 或图片文件</div>
-        </div>
-        <div class="component-controls">
-          <div class="component-list" id="component-list"></div>
-          <div class="inline-buttons">
-            <button type="button" class="secondary" id="clear-component" style="display:none">清除主体选区</button>
-          </div>
-          <div class="inline-buttons">
-            <button type="button" class="secondary" id="detect-watermark">识别水印</button>
-            <button type="button" id="apply-watermark">去除水印</button>
-          </div>
-          <div class="component-list" id="watermark-list"></div>
-          <div class="inline-buttons">
-            <button type="button" class="secondary" id="clear-watermark" style="display:none">清除水印选区</button>
-          </div>
-          <div class="preview-msg" id="preview-msg"></div>
+        <span class="field-hint">修改参数后约 0.6 秒自动刷新</span>
+      </div>
+      <div class="preview-box checker" id="preview-box">
+        <img id="preview-image" alt="预览图" />
+        <canvas id="preview-overlay"></canvas>
+        <div class="preview-placeholder" id="preview-placeholder">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>
+          <strong>还没有预览</strong>
+          <span>选择文件后，这里会显示第一帧。可以拖动边框裁剪，点选主体，或框选水印。</span>
         </div>
       </div>
-    </div>
+      <div class="preview-tools">
+        <div class="tool-row" id="subject-row">
+          <span class="tool-label">保留主体</span>
+          <div class="component-list chips" id="component-list"></div>
+          <button type="button" class="text-button" id="clear-component" style="display:none">清除选区</button>
+        </div>
+        <div class="tool-row">
+          <span class="tool-label">水印</span>
+          <button type="button" class="quiet-button" id="detect-watermark">识别水印</button>
+          <button type="button" class="quiet-button" id="apply-watermark">预览去除</button>
+          <button type="button" class="text-button" id="clear-watermark" style="display:none">清除选区</button>
+        </div>
+        <div class="component-list chips" id="watermark-list"></div>
+        <p class="preview-msg" id="preview-msg" role="status"></p>
+      </div>
+    </aside>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/index.js') }}"></script>{% endblock %}
