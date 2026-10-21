@@ -17,6 +17,22 @@ class FFmpegError(RuntimeError):
     """Raised when ffmpeg exits with an error."""
 
 
+_FRIENDLY_ERRORS = (
+    ("Invalid data found", "无法读取这个文件：文件可能已损坏，或不是受支持的视频 / 图片格式。"),
+    ("moov atom not found", "无法读取这个文件：视频没有完整保存（缺少文件头），请重新导出后再试。"),
+    ("No such file or directory", "找不到要处理的文件，请重新上传。"),
+    ("does not contain any stream", "文件里没有可用的视频画面。"),
+)
+
+
+def friendly_ffmpeg_message(output: str) -> str:
+    """Turn raw ffmpeg output into a short Chinese message (the raw log stays in app.log)."""
+    for needle, message in _FRIENDLY_ERRORS:
+        if needle in output:
+            return message
+    return "视频处理失败，详细原因已记录在 logs/app.log。"
+
+
 def run_ffmpeg(cmd: list[str]) -> None:
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     process = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -24,7 +40,7 @@ def run_ffmpeg(cmd: list[str]) -> None:
     if process.returncode != 0:
         tail = "\n".join(process.stdout.strip().splitlines()[-8:])
         log.error("ffmpeg failed (%s): %s", process.returncode, tail)
-        raise FFmpegError(f"ffmpeg 处理失败：{tail}")
+        raise FFmpegError(friendly_ffmpeg_message(process.stdout))
 
 
 def _scale_filter(width: Optional[int]) -> list[str]:

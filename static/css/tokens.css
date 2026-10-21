@@ -50,6 +50,13 @@
   --side-bg:#0e1917; --side-text:#93aaa1; --side-active:#24413a; --side-active-text:#e9f6f0;
   --shadow:0 12px 40px #0004;
 }
+/* 布局 B（freddeliver 侧栏工作台）：在 <html data-layout="workbench"> 上启用，只覆盖与 A 不同的变量。 */
+:root[data-layout="workbench"]{
+  --bg:#f4f6f8; --input:#fbfcfd; --text:#1f303b; --muted:#71808c; --line:#e3e9ed;
+  --accent:#16786c; --accent-hover:#11665c; --accent-soft:#edf7f4; --accent-strong:#23745b;
+  --error:#be4949; --shadow:0 2px 3px #152b3c02;
+  --side-bg:#172e2b; --side-text:#a5b9b3; --side-hover:#29473f; --side-active:#2e5148; --side-active-text:#f2fff9;
+}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.6}
 button,input,textarea,select{font:inherit}

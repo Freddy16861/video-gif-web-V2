@@ -337,6 +337,7 @@
 
           components = json.components || [];
           imageSize = { width: json.width, height: json.height };
+          document.getElementById('preview-size').textContent = `${json.width} × ${json.height}`;
           const rawWatermarks = json.watermarks || [];
           watermarks = rawWatermarks
             .map((wm, index) => {
@@ -387,7 +388,7 @@
           lastSignature = '';
         } finally {
           previewBtn.disabled = false;
-          previewBtn.textContent = '生成预览';
+          previewBtn.textContent = '刷新预览 ↻';
         }
       };
 
@@ -644,7 +645,7 @@ function renderComponentList() {
   const applyValues = (values) => {
     PRESET_VALUE_FIELDS.forEach((name) => {
       const control = form.elements[name];
-      if (control) control.value = values[name] ?? control.defaultValue;
+      if (control) control.value = values[name] ?? (name === 'output_mode' ? 'gif' : control.defaultValue);
     });
     PRESET_CHECK_FIELDS.forEach((name) => {
       if (form.elements[name]) form.elements[name].checked = Boolean(values[name]);
@@ -708,19 +709,40 @@ function renderComponentList() {
   refresh();
 })();
 
-/* ---- drop zone: show the chosen file name, keep overlay colours in sync with the theme ---- */
+/* ---- main card: drop zone, file status, preview card visibility, shortcuts ---- */
 (() => {
   const zone = document.getElementById('dropzone');
   const title = document.getElementById('dz-title');
+  const fileStatus = document.getElementById('file-status');
+  const inputCount = document.getElementById('input-count');
+  const resultCard = document.getElementById('resultCard');
   const input = form.elements['video'];
-  const idle = title.textContent;
+  const idleTitle = title.textContent;
+  const idleStatus = fileStatus.textContent;
+  const idleCount = inputCount.textContent;
+
   const sync = () => {
     const file = input.files && input.files[0];
     zone.classList.toggle('has-file', Boolean(file));
-    title.textContent = file ? file.name : idle;
+    title.textContent = file ? file.name : idleTitle;
+    fileStatus.textContent = file ? (file.type.startsWith('image/') && file.type !== 'image/gif' ? '已选择图片' : '已选择视频') : idleStatus;
+    inputCount.textContent = file ? (file.size < 1048576 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1048576).toFixed(file.size > 10485760 ? 0 : 1)} MB`) : idleCount;
+    resultCard.hidden = !file;
   };
   input.addEventListener('change', sync);
   ['dragenter', 'dragover'].forEach((type) => zone.addEventListener(type, () => zone.classList.add('is-over')));
   ['dragleave', 'drop'].forEach((type) => zone.addEventListener(type, () => zone.classList.remove('is-over')));
+
+  document.getElementById('btn-clear').addEventListener('click', () => {
+    input.value = '';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  form.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      if (form.reportValidity()) form.requestSubmit();
+    }
+  });
   new MutationObserver(() => drawOverlay()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  sync();
 })();

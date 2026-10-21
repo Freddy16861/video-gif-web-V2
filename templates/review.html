@@ -1,111 +1,66 @@
 {% extends "base.html" %}
-{% import "_parts.html" as ui %}
 {% block title %}逐帧检查 · {{ job_id[:8] }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/review.css') }}">{% endblock %}
 {% block body_attrs %} data-job-id="{{ job_id }}" data-index-url="{{ url_for('pages.index') }}"{% endblock %}
-{% block body %}
-<div class="workbench">
-  <aside class="side">
-    <div class="side-head">
-      {{ ui.brand() }}
-      <button type="button" class="icon-button side-theme" data-theme-toggle title="切换浅色 / 深色" aria-label="切换浅色 / 深色">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
-      </button>
+{% block settings_button %}<button type="button" id="settingsButton" class="quiet-button" aria-expanded="false" aria-controls="settingsPanel">偏好设置</button>{% endblock %}
+{% block content %}
+<nav class="back-nav" aria-label="返回"><button type="button" id="back-status" class="text-button">← 返回首页</button></nav>
+<section class="intro compact">
+  <span class="eyebrow">REVIEW EVERY FRAME</span>
+  <h1>检查每一帧，<br>再生成最终文件。</h1>
+  <p>共 <b id="frame-total">0</b> 帧，保留 <b id="frame-keep">0</b> 帧，已确认 <b id="frame-confirmed">0</b> 帧。删除只是标记，合成时会自动跳过。</p>
+</section>
+
+<div class="workspace">
+  <form id="finalize-form" class="composer card" onsubmit="return false">
+    <div class="composer-top"><span>合成设置</span><span class="shortcut" id="dock-summary">正在读取帧…</span></div>
+    <div class="download-options finalize-options">
+      <label class="quality-label">输出格式
+        <select name="output_mode">
+          {% for value, (label, _ext) in output_modes.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="quality-label">帧率 (FPS) <input type="number" name="fps" min="1" max="60" value="12" class="narrow"></label>
     </div>
+    <button type="button" class="primary-button wide" id="finalize-btn">生成最终文件 <span>→</span></button>
+    <p class="small-note">透明阈值、颜色数、倒序循环等在右上角的“偏好设置”里。</p>
+  </form>
 
-    <div class="side-scroll">
-      <div class="side-section">
-        <p class="side-eyebrow">任务 <code>{{ job_id[:8] }}</code></p>
-        <dl class="stats">
-          <div><dt>总帧数</dt><dd id="frame-total">0</dd></div>
-          <div><dt>保留帧</dt><dd id="frame-keep">0</dd></div>
-          <div><dt>已确认</dt><dd id="frame-confirmed">0</dd></div>
-        </dl>
-      </div>
+  <aside id="settingsPanel" class="settings-panel card" hidden>
+    <div class="section-heading"><h2>按你的习惯处理</h2><button type="button" id="closeSettings" class="icon-button" aria-label="关闭偏好设置">×</button></div>
 
-      <form id="global-params" class="side-section" onsubmit="return false">
-        <p class="side-eyebrow">重新抠图</p>
-        <div class="grid-2">
-          <label class="field">透明阈值
-            <input type="number" name="threshold" min="0" max="255" value="128">
-          </label>
-          <label class="field">羽化半径
-            <input type="number" name="feather" min="0" max="10" step="0.1" value="0">
-          </label>
-          <label class="field">扩张 / 收缩
-            <input type="number" name="grow" min="-10" max="10" value="0">
-          </label>
-          <label class="field">水印半径
-            <input type="number" name="watermark_radius" min="1" max="32" value="4">
-          </label>
-        </div>
-        <label class="field">抠图模型
-          <select name="model">
-            {% for value, label in model_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
-          </select>
-        </label>
-        <label class="check"><input type="checkbox" name="remove_bg"><span>重新去背景</span></label>
-        <label class="check"><input type="checkbox" name="remove_watermark"><span>去除水印</span></label>
-        <button type="button" class="side-button" id="batch-reprocess">对全部保留帧重新抠图</button>
-        <label class="field">时序平滑强度 (0-1)
-          <input type="number" name="smooth" min="0" max="1" step="0.1" value="0.5">
-        </label>
-        <button type="button" class="side-button" id="smooth-btn">对全部保留帧做时序平滑</button>
-      </form>
+    <p class="setting-group">合成</p>
+    <label class="setting-row"><span>透明阈值<small>最终导出使用，0–255</small></span><input type="number" name="threshold" form="finalize-form" min="0" max="255" value="128"></label>
+    <label class="setting-row"><span>GIF 颜色数量<small>16–255，仅 GIF 生效</small></span><input type="number" name="colors" form="finalize-form" min="16" max="255" value="255"></label>
+    <label class="setting-row"><span>自动补充倒序帧<small>正播后再倒播</small></span><input type="checkbox" name="auto_reverse" form="finalize-form"></label>
+    <label class="setting-row"><span>GIF 优化压缩<small>体积更小，耗时更久</small></span><input type="checkbox" name="optimize" form="finalize-form"></label>
 
-      <form id="finalize-form" class="side-section" onsubmit="return false">
-        <p class="side-eyebrow">合成设置</p>
-        <label class="field">输出格式
-          <select name="output_mode">
-            {% for value, (label, _ext) in output_modes.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
-          </select>
-        </label>
-        <div class="grid-2">
-          <label class="field">输出 FPS
-            <input type="number" name="fps" min="1" max="60" value="12">
-          </label>
-          <label class="field">透明阈值
-            <input type="number" name="threshold" min="0" max="255" value="128">
-          </label>
-        </div>
-        <label class="field">GIF 颜色数量
-          <input type="number" name="colors" min="16" max="255" value="255">
-        </label>
-        <label class="check"><input type="checkbox" name="auto_reverse"><span>自动补充倒序帧</span></label>
-        <label class="check"><input type="checkbox" name="optimize"><span>GIF 优化压缩</span></label>
-      </form>
-    </div>
-
-    <div class="side-foot">
-      <button type="button" class="side-button" id="refresh-btn">刷新帧列表</button>
-      <button type="button" class="side-button" id="back-status">返回首页</button>
-    </div>
+    <form id="global-params" onsubmit="return false">
+      <p class="setting-group">重新抠图（作用于全部保留帧）</p>
+      <label class="setting-row"><span>透明阈值</span><input type="number" name="threshold" min="0" max="255" value="128"></label>
+      <label class="setting-row"><span>羽化半径</span><input type="number" name="feather" min="0" max="10" step="0.1" value="0"></label>
+      <label class="setting-row"><span>扩张 / 收缩 (px)</span><input type="number" name="grow" min="-10" max="10" value="0"></label>
+      <label class="setting-row"><span>去水印半径</span><input type="number" name="watermark_radius" min="1" max="32" value="4"></label>
+      <label class="setting-row"><span>抠图模型</span>
+        <select name="model">{% for value, label in model_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+      </label>
+      <label class="setting-row"><span>重新去背景</span><input type="checkbox" name="remove_bg"></label>
+      <label class="setting-row"><span>去除水印</span><input type="checkbox" name="remove_watermark"></label>
+      <div class="setting-block"><button type="button" class="quiet-button full" id="batch-reprocess">对全部保留帧重新抠图</button></div>
+      <p class="setting-group">时序平滑</p>
+      <label class="setting-row"><span>平滑强度 (0-1)<small>减少边缘闪烁，只影响静止区域</small></span><input type="number" name="smooth" min="0" max="1" step="0.1" value="0.5"></label>
+      <div class="setting-block"><button type="button" class="quiet-button full" id="smooth-btn">对全部保留帧做时序平滑</button></div>
+    </form>
   </aside>
-
-  <main class="main">
-    <div class="mobile-top">
-      {{ ui.brand() }}
-      <button type="button" class="icon-button" data-theme-toggle title="切换浅色 / 深色" aria-label="切换浅色 / 深色">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
-      </button>
-    </div>
-    <header class="main-head">
-      <div>
-        <p class="eyebrow">逐帧检查</p>
-        <h1 class="main-title">检查每一帧，再生成最终文件</h1>
-        <p class="page-sub">删除只是标记，合成时会自动跳过；单帧可以调整参数重新抠图，或放大后框选水印修补。</p>
-      </div>
-      <span id="loading-indicator" class="pill info hidden">加载中</span>
-    </header>
-    <div id="frames-grid" class="grid"></div>
-  </main>
-
-  <div class="dock">
-    <span class="dock-summary" id="dock-summary">正在读取帧…</span>
-    <button type="button" class="primary-button" id="finalize-btn">生成最终文件</button>
-  </div>
 </div>
 
+<section class="queue-section" aria-label="帧列表">
+  <div class="section-heading"><h2>帧列表 <span id="loading-indicator" class="service-status hidden">加载中</span></h2><button type="button" id="refresh-btn" class="text-button">刷新 ↻</button></div>
+  <div id="frames-grid" class="grid"></div>
+</section>
+{% endblock %}
+{% block footer %}<span>动图工坊</span><span>删除只是标记；重新抠图后缩略图会自动刷新。</span>{% endblock %}
+{% block scripts %}
 <div id="viewer" class="modal hidden" role="dialog" aria-modal="true" aria-label="帧大图">
   <div class="modal-content">
     <button type="button" id="viewer-close" class="icon-button modal-close" aria-label="关闭">
@@ -116,7 +71,7 @@
       <canvas id="wm-overlay" class="wm-overlay" style="display:none"></canvas>
     </div>
     <div class="wm-toolbar" id="wm-toolbar" style="display:none">
-      <label class="field inline">半径<input type="number" id="wm-radius" min="1" max="32" value="3"></label>
+      <label>半径<input type="number" id="wm-radius" min="1" max="32" value="3"></label>
       <button type="button" class="quiet-button" id="wm-apply-one">仅此帧去水印</button>
       <button type="button" class="quiet-button" id="wm-apply-all">全部保留帧去水印</button>
       <button type="button" class="text-button" id="wm-reset">清空标注</button>
@@ -129,8 +84,8 @@
   <div class="frame-card">
     <div class="thumb-wrap checker">
       <img class="frame-thumb" alt="帧预览">
-      <span class="pill error badge badge-deleted hidden">已删除</span>
-      <span class="pill badge badge-confirmed hidden">已确认</span>
+      <span class="badge badge-deleted hidden">已删除</span>
+      <span class="badge badge-confirmed hidden">已确认</span>
     </div>
     <div class="frame-meta">
       <span class="frame-index"></span>
@@ -147,20 +102,20 @@
       <summary>调整参数并重新抠图</summary>
       <div class="panel-body">
         <div class="grid-2">
-          <label class="field">透明阈值
+          <label>透明阈值
             <input type="number" class="input-threshold" min="0" max="255">
           </label>
-          <label class="field">羽化半径
+          <label>羽化半径
             <input type="number" class="input-feather" min="0" max="10" step="0.1">
           </label>
-          <label class="field">扩张 / 收缩
+          <label>扩张 / 收缩
             <input type="number" class="input-grow" min="-10" max="10">
           </label>
-          <label class="field">水印半径
+          <label>水印半径
             <input type="number" class="input-watermark-radius" min="1" max="32" value="4">
           </label>
         </div>
-        <label class="field">抠图模型
+        <label>抠图模型
           <select class="input-model">
             {% for value, label in model_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
           </select>
@@ -172,5 +127,4 @@
     </details>
   </div>
 </template>
-{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/review.js') }}"></script>{% endblock %}
+<script src="{{ url_for('static', filename='js/review.js') }}"></script>{% endblock %}

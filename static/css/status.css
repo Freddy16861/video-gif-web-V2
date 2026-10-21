@@ -1,12 +1,6 @@
-.status-wrap { display: grid; place-items: start center; padding: 56px 0; }
-.status-card { width: min(560px, 100%); padding: 32px; display: flex; flex-direction: column; gap: 18px; }
-.status-card h1 { font-size: 28px; font-weight: 650; letter-spacing: -.8px; line-height: 1.25; }
-.job-id { color: var(--muted); font-size: 13px; margin-top: -10px; }
-.facts { display: grid; gap: 12px; margin: 0; }
-.facts div { display: grid; grid-template-columns: 88px 1fr; gap: 12px; align-items: center; }
-.facts dt { font-size: 10px; font-weight: 750; letter-spacing: 2px; color: var(--muted); }
-.facts dd { margin: 0; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
-.actions .primary-button, .actions .quiet-button { text-decoration: none; }
-.actions a:hover { text-decoration: none; }
-@media (max-width: 480px) { .status-card { padding: 22px; } .status-wrap { padding: 28px 0; } }
+.status-card { padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+.progress-track.big { height: 6px; margin: 0; }
+.step { color: var(--muted); font-size: 13px; min-height: 22px; }
+.status-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.status-actions .primary-button { flex: 1 1 100%; }
+.error-card { margin-top: 0; }

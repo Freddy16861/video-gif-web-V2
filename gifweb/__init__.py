@@ -83,11 +83,12 @@ def create_app(settings: Optional[Settings] = None, *, start_background: bool = 
         response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
 
-    from .routes import frames, pages, presets
+    from .routes import frames, jobs, pages, presets
 
     app.register_blueprint(pages.bp)
     app.register_blueprint(frames.bp)
     app.register_blueprint(presets.bp)
+    app.register_blueprint(jobs.bp)
 
     if start_background:
         run_cleanup(store, settings)

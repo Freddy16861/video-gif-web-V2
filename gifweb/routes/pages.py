@@ -57,7 +57,9 @@ def index():
     upload_path = job_dir / f"upload{safe_suffix(file.filename)}"
     file.save(upload_path)
 
-    s.store.create(job_id, new_task(), new_state(job_id))
+    state = new_state(job_id)
+    state["source_name"] = Path(file.filename).name[:120]
+    s.store.create(job_id, new_task(), state)
     s.executor.submit(run_job, s.store, s.settings, job_id, upload_path, options, file_type)
     log.info("Job %s queued (%s, %s)", job_id, file_type, options.output_mode)
     return redirect(url_for("pages.status_page", job_id=job_id))

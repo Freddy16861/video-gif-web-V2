@@ -52,20 +52,34 @@
     });
   });
 
-  // ---- service status pill ----
-  const pill = document.getElementById('health-pill');
-  if (pill) {
+  // ---- service status text ----
+  const status = document.getElementById('health-pill');
+  if (status) {
     const check = async () => {
       try {
         const res = await fetch('/healthz', { cache: 'no-store' });
         if (!res.ok) throw new Error();
-        pill.className = 'pill';
-        pill.textContent = '服务运行中';
+        status.className = 'service-status online';
+        status.textContent = '服务运行中';
       } catch (_) {
-        pill.className = 'pill error';
-        pill.textContent = '服务已断开';
+        status.className = 'service-status';
+        status.textContent = '服务已断开';
       }
     };
     setInterval(check, 15000);
+  }
+
+  // ---- preferences panel (header button toggles the settings card next to the main card) ----
+  const settingsBtn = document.getElementById('settingsButton');
+  const settingsPanel = document.getElementById('settingsPanel');
+  if (settingsBtn && settingsPanel) {
+    const setOpen = (open) => {
+      settingsPanel.hidden = !open;
+      settingsBtn.setAttribute('aria-expanded', String(open));
+      settingsBtn.classList.toggle('is-open', open);
+    };
+    settingsBtn.addEventListener('click', () => setOpen(settingsPanel.hidden));
+    const close = document.getElementById('closeSettings');
+    if (close) close.addEventListener('click', () => { setOpen(false); settingsBtn.focus(); });
   }
 })();

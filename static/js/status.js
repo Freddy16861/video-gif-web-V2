@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const jobId = document.body.dataset.jobId;
-  const statusMap = { queued: '排队中', running: '处理中', review: '待检查', finalizing: '生成中', completed: '完成', failed: '失败' };
+  const statusMap = { queued: '排队中', running: '处理中', review: '等待检查', finalizing: '生成文件中', completed: '已完成', failed: '处理失败' };
   const downloadLabels = { '.zip': '下载 PNG 压缩包', '.png': '下载 PNG', '.webp': '下载 WebP', '.gif': '下载 GIF' };
   const statusEl = document.getElementById('status');
   const messageEl = document.getElementById('message');
@@ -10,8 +10,11 @@
   const errorEl = document.getElementById('error');
   const reviewLink = document.getElementById('review-link');
   const headline = document.getElementById('headline');
-  const pillTone = { queued: 'info', running: 'info', finalizing: 'info', review: 'warn', completed: '', failed: 'error' };
-  const headlines = { queued: '排队中', running: '正在处理', finalizing: '正在生成文件', review: '处理完成，进入检查', completed: '已完成', failed: '处理失败' };
+  const percentEl = document.getElementById('percent');
+  const hintEl = document.getElementById('hint');
+  const hints = { queued: '前面还有任务，马上轮到。', running: '处理完成后会自动进入下一步。', finalizing: '正在写出文件，请稍候。', review: '正在进入逐帧检查。', completed: '文件已生成，可以下载了。', failed: '出错了，可以返回重新上传。' };
+  const downloadLabel = document.getElementById('download-label');
+  const headlines = { queued: '排队中。', running: '正在处理。', finalizing: '正在生成文件。', review: '处理完成。', completed: '已完成。', failed: '处理失败。' };
 
   function labelFor(url) {
     const name = (new URL(url, location.href).searchParams.get('filename') || '').toLowerCase();
@@ -35,8 +38,9 @@
       if (!res.ok) throw new Error('无法获取任务状态');
       const data = await res.json();
       statusEl.textContent = statusMap[data.status] || data.status;
-      statusEl.className = `pill ${pillTone[data.status] ?? 'info'}`.trim();
-      headline.textContent = headlines[data.status] || '正在处理';
+      headline.textContent = headlines[data.status] || '正在处理。';
+      percentEl.textContent = `${data.progress || 0}%`;
+      hintEl.textContent = hints[data.status] || hints.running;
       messageEl.textContent = data.message || '';
       barEl.style.width = `${data.progress || 0}%`;
 
@@ -47,7 +51,7 @@
       }
       if (data.status === 'completed' && data.download_url) {
         downloadEl.href = data.download_url;
-        downloadEl.textContent = labelFor(data.download_url);
+        downloadLabel.textContent = labelFor(data.download_url);
         downloadEl.style.display = 'inline-flex';
         if (data.review_url) reviewLink.style.display = 'inline-flex';
         clearInterval(timer);

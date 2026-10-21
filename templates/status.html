@@ -1,32 +1,24 @@
 {% extends "base.html" %}
-{% import "_parts.html" as ui %}
 {% block title %}处理进度 · 动图工坊{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/status.css') }}">{% endblock %}
 {% block body_attrs %} data-job-id="{{ job_id }}" data-index-url="{{ url_for('pages.index') }}"{% endblock %}
-{% block body %}
-<div class="shell">
-  <header>
-    {{ ui.brand() }}
-    {{ ui.topbar_actions() }}
-  </header>
-  <main class="status-wrap">
-    <section class="card status-card">
-      <p class="eyebrow">任务进度</p>
-      <h1 id="headline">正在处理</h1>
-      <p class="job-id">任务 <code>{{ job_id[:8] }}</code></p>
-      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span id="bar" style="width:0%"></span></div>
-      <dl class="facts">
-        <div><dt>状态</dt><dd><span class="pill info" id="status">排队中</span></dd></div>
-        <div><dt>当前步骤</dt><dd id="message">等待开始</dd></div>
-      </dl>
-      <div id="error" class="error-card" style="display:none" role="alert"></div>
-      <div class="actions">
-        <a id="download" class="primary-button" style="display:none" href="#">下载结果</a>
-        <a id="review-link" class="quiet-button" href="{{ url_for('pages.review_page', job_id=job_id) }}" style="display:none">返回逐帧检查</a>
-        <a class="quiet-button" href="{{ url_for('pages.index') }}">返回重新上传</a>
-      </div>
-    </section>
-  </main>
-</div>
+{% block content %}
+<nav class="back-nav" aria-label="返回"><a class="text-button" href="{{ url_for('pages.index') }}">← 返回首页</a></nav>
+<section class="intro compact">
+  <span class="eyebrow">TASK PROGRESS</span>
+  <h1 id="headline">正在处理。</h1>
+  <p>任务 <code>{{ job_id[:8] }}</code> · <span id="hint">处理完成后会自动进入下一步。</span></p>
+</section>
+<section class="status-card card">
+  <div class="composer-top"><span id="status">排队中</span><span class="shortcut" id="percent">0%</span></div>
+  <div class="progress-track big" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="progress-fill" id="bar" style="width:0%"></div></div>
+  <p class="step" id="message">等待开始</p>
+  <div id="error" class="error-card" style="display:none" role="alert"></div>
+  <div class="status-actions">
+    <a id="download" class="primary-button wide" style="display:none" href="#"><span id="download-label">下载结果</span> <span>↓</span></a>
+    <a id="review-link" class="quiet-button" href="{{ url_for('pages.review_page', job_id=job_id) }}" style="display:none">返回逐帧检查</a>
+    <a class="quiet-button" href="{{ url_for('pages.index') }}">返回重新上传</a>
+  </div>
+</section>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/status.js') }}"></script>{% endblock %}

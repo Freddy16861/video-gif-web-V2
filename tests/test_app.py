@@ -146,7 +146,7 @@ def test_frame_limit_is_enforced(client, services):
 def test_failed_job_reports_error(client):
     job_id = job_id_from(upload(client, "broken.mp4", b"not a video", fps="10"))
     task = client.get(f"/status/{job_id}/data").get_json()
-    assert task["status"] == "failed" and task["error"]
+    assert task["status"] == "failed" and "无法读取" in task["error"] and "D:" not in task["error"]
 
 
 # ---------------------------------------------------------------- persistence / maintenance
@@ -181,3 +181,35 @@ def test_cleanup_removes_expired_jobs_and_orphans(services):
     assert store.exists(fresh) and (settings.upload_dir / fresh).exists()
     assert store.exists(active)  # running jobs are never reaped
     assert not orphan.exists()
+
+
+# ---------------------------------------------------------------- recent jobs API
+def test_jobs_api_lists_and_deletes(client, services):
+    first = job_id_from(upload(client, "first.png", png_bytes(make_frame((9, 9, 9))), legacy_flow="on"))
+    second = job_id_from(upload(client, "second.png", png_bytes(make_frame((9, 9, 9))), legacy_flow="on"))
+    jobs = client.get("/api/jobs").get_json()
+    assert [j["id"] for j in jobs] == [second, first]
+    assert jobs[0]["source_name"] == "second.png" and jobs[0]["status"] == "completed" and jobs[0]["download_url"]
+    assert jobs[0]["review_url"] is None  # legacy flow has no frames to review
+
+    assert client.delete(f"/api/jobs/{first}").get_json() == {"ok": True}
+    assert client.delete(f"/api/jobs/{first}").status_code == 404
+    assert not (services.settings.output_dir / first).exists()
+    assert client.post("/api/jobs/clear-finished").get_json()["removed"] == 1
+    assert client.get("/api/jobs").get_json() == []
+
+
+def test_jobs_api_refuses_to_delete_active_jobs(client, services):
+    job_id = "c" * 32
+    services.store.create(job_id, {**new_task(), "status": "running"}, new_state(job_id))
+    assert client.delete(f"/api/jobs/{job_id}").status_code == 409
+    assert client.post("/api/jobs/clear-finished").get_json()["removed"] == 0
+    assert services.store.exists(job_id)
+
+
+@needs_ffmpeg
+def test_review_job_is_listed_with_review_link(client):
+    job_id = job_id_from(upload(client, "clip.gif", gif_bytes(3), fps="10"))
+    job = client.get("/api/jobs").get_json()[0]
+    assert job["id"] == job_id and job["status"] == "review" and job["review_url"] == f"/review/{job_id}"
+    assert job["frame_count"] == 3 and job["file_type"] == "video"
