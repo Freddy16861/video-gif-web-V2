@@ -1,4 +1,4 @@
-"""Pure image operations: alpha tweaks, masks, inpainting, watermark detection, cropping."""
+"""Pure image operations: alpha tweaks, temporal smoothing, cropping, subject components."""
 from __future__ import annotations
 
 import io
@@ -6,18 +6,10 @@ from pathlib import Path
 from typing import Optional
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageFilter
 from scipy import ndimage
 
 from ..util import clamp
-
-try:
-    import cv2  # type: ignore
-
-    HAS_CV2 = True
-except Exception:  # pragma: no cover - depends on environment
-    cv2 = None
-    HAS_CV2 = False
 
 
 def to_rgba(image: Image.Image) -> Image.Image:
@@ -102,128 +94,6 @@ def smooth_alpha_sequence(paths: list[Path], strength: float) -> None:
         rgba.save(path)
 
 
-# ---------------------------------------------------------------- masks
-def _draw_strokes(draw: ImageDraw.ImageDraw, strokes, sx: float, sy: float) -> None:
-    for stroke in strokes or []:
-        points = stroke.get("points") or []
-        try:
-            radius = max(1, int(stroke.get("radius", 8)))
-        except (TypeError, ValueError):
-            radius = 8
-        scaled = []
-        for point in points:
-            if not isinstance(point, (list, tuple)) or len(point) != 2:
-                continue
-            try:
-                scaled.append((float(point[0]) * sx, float(point[1]) * sy))
-            except (TypeError, ValueError):
-                continue
-        if not scaled:
-            continue
-        if len(scaled) > 1:
-            draw.line(scaled, fill=255, width=radius * 2, joint="curve")
-        for x, y in scaled:
-            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=255)
-
-
-def build_mask_from_payload(payload: Optional[dict], size: tuple[int, int]) -> Image.Image:
-    """Binary mask ('L') from {rects, strokes, width, height}; coordinates scale to `size`."""
-    mask = Image.new("L", size, 0)
-    if not payload:
-        return mask
-    try:
-        sx = size[0] / float(payload["width"]) if payload.get("width") else 1.0
-        sy = size[1] / float(payload["height"]) if payload.get("height") else 1.0
-    except (TypeError, ValueError, ZeroDivisionError):
-        sx = sy = 1.0
-    draw = ImageDraw.Draw(mask)
-    for rect in payload.get("rects") or []:
-        if not (isinstance(rect, (list, tuple)) and len(rect) == 4):
-            continue
-        try:
-            x1, y1, x2, y2 = (float(v) for v in rect)
-        except (TypeError, ValueError):
-            continue
-        draw.rectangle((x1 * sx, y1 * sy, x2 * sx, y2 * sy), fill=255)
-    _draw_strokes(draw, payload.get("strokes"), sx, sy)
-    return mask
-
-
-def apply_manual_strokes(image: Image.Image, payload: Optional[dict]) -> Image.Image:
-    """Erase (make transparent) the brushed strokes in payload."""
-    if not payload or not payload.get("strokes") or not payload.get("width") or not payload.get("height"):
-        return image
-    image = to_rgba(image)
-    mask = build_mask_from_payload(
-        {"strokes": payload["strokes"], "width": payload["width"], "height": payload["height"]}, image.size
-    )
-    alpha = np.array(image.getchannel("A"))
-    alpha[np.array(mask) > 0] = 0
-    image.putalpha(Image.fromarray(alpha, "L"))
-    return image
-
-
-# ---------------------------------------------------------------- watermark
-def inpaint_with_mask(image: Image.Image, mask: Image.Image, radius: int = 3) -> Image.Image:
-    if not HAS_CV2:
-        raise RuntimeError("去水印需要 OpenCV（opencv-python-headless）")
-    image = to_rgba(image)
-    alpha = image.getchannel("A")
-    mask_np = np.array(mask.convert("L").point(lambda v: 255 if v else 0))
-    bgr = cv2.cvtColor(np.array(image.convert("RGB")), cv2.COLOR_RGB2BGR)
-    inpainted = cv2.inpaint(bgr, mask_np, float(max(1, int(radius))), cv2.INPAINT_TELEA)
-    result = Image.fromarray(cv2.cvtColor(inpainted, cv2.COLOR_BGR2RGB), "RGB").convert("RGBA")
-    result.putalpha(alpha)
-    return result
-
-
-def detect_watermark_regions(image: Image.Image, *, min_area_ratio: float = 0.0002,
-                             max_area_ratio: float = 0.2, max_regions: int = 12) -> list[dict]:
-    """Heuristic watermark candidates (edge gradient + morphology)."""
-    if not HAS_CV2:
-        return []
-    gray = cv2.cvtColor(np.array(to_rgba(image).convert("RGB")), cv2.COLOR_RGB2GRAY)
-    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-    grad = cv2.morphologyEx(blurred, cv2.MORPH_GRADIENT, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)))
-    _, thresh = cv2.threshold(grad, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    dilated = cv2.dilate(thresh, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 3)), iterations=1)
-    contours, _ = cv2.findContours(dilated, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    height, width = gray.shape
-    total_area = float(width * height) or 1.0
-    results = []
-    for contour in contours:
-        x, y, w, h = cv2.boundingRect(contour)
-        area = float(w * h)
-        ratio = area / total_area
-        if area <= 0 or ratio < min_area_ratio or ratio > max_area_ratio:
-            continue
-        aspect = w / float(h or 1)
-        if aspect > 20.0 or aspect < 0.2:
-            continue
-        margin = max(2, int(max(w, h) * 0.05))
-        results.append({
-            "bbox": [clamp(x - margin, 0, width), clamp(y - margin, 0, height),
-                     clamp(x + w + margin, 0, width), clamp(y + h + margin, 0, height)],
-            "area": int(area),
-            "score": float(ratio),
-        })
-    results.sort(key=lambda item: item["area"], reverse=True)
-    return results[:max_regions]
-
-
-def remove_watermark_boxes(image: Image.Image, boxes: list[list[int]], radius: int) -> Image.Image:
-    mask = build_mask_from_payload({"rects": boxes, "width": image.width, "height": image.height}, image.size)
-    return inpaint_with_mask(image, mask, radius=radius)
-
-
-def apply_watermark_removal(image: Image.Image, radius: int) -> tuple[Image.Image, list[dict]]:
-    """Auto-detect and remove watermark regions."""
-    detections = detect_watermark_regions(image)
-    if not detections:
-        return image, []
-    return remove_watermark_boxes(image, [d["bbox"] for d in detections], radius), detections
-
-
 # ---------------------------------------------------------------- cropping
 def build_crop_box(width: int, height: int, left: int, top: int, right: int, bottom: int):
     if width <= 0 or height <= 0:
@@ -235,37 +105,13 @@ def build_crop_box(width: int, height: int, left: int, top: int, right: int, bot
     return left_px, top_px, max(left_px + 1, width - right_margin), max(top_px + 1, height - bottom_margin)
 
 
-def adjust_regions_for_crop(regions: list[dict], crop_box) -> list[dict]:
-    """Shift watermark region metadata into the cropped coordinate space."""
-    new_width = crop_box[2] - crop_box[0]
-    new_height = crop_box[3] - crop_box[1]
-    adjusted = []
-    for region in regions:
-        bbox = region.get("bbox") if isinstance(region, dict) else region
-        if not bbox or len(bbox) != 4:
-            continue
-        x1 = clamp(int(bbox[0]) - crop_box[0], 0, new_width)
-        y1 = clamp(int(bbox[1]) - crop_box[1], 0, new_height)
-        x2 = clamp(int(bbox[2]) - crop_box[0], 0, new_width)
-        y2 = clamp(int(bbox[3]) - crop_box[1], 0, new_height)
-        if x1 < x2 and y1 < y2:
-            adjusted.append({
-                "bbox": [x1, y1, x2, y2],
-                "area": (x2 - x1) * (y2 - y1),
-                "score": region.get("score", 1.0) if isinstance(region, dict) else 1.0,
-            })
-    return adjusted
-
-
-def crop_to_margins(image: Image.Image, margins: dict, regions: Optional[list[dict]] = None):
-    """Crop by left/top/right/bottom margins. Returns (image, regions)."""
+def crop_to_margins(image: Image.Image, margins: dict) -> Image.Image:
+    """Crop by left/top/right/bottom margins."""
     if not any(margins.get(k, 0) for k in ("left", "top", "right", "bottom")):
-        return image, regions or []
+        return image
     box = build_crop_box(image.width, image.height, margins.get("left", 0), margins.get("top", 0),
                          margins.get("right", 0), margins.get("bottom", 0))
-    if box == (0, 0, image.width, image.height):
-        return image, regions or []
-    return image.crop(box), adjust_regions_for_crop(regions or [], box)
+    return image if box == (0, 0, image.width, image.height) else image.crop(box)
 
 
 # ---------------------------------------------------------------- components

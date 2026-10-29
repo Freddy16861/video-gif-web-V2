@@ -63,7 +63,9 @@ def write_gif(frame_paths: list[Path], output_path: Path, fps: int, threshold: i
 
 
 def write_webp(frame_paths: list[Path], output_path: Path, fps: int, pingpong: bool = False,
-               lossless: bool = True, quality: int = 90) -> None:
+               lossless: bool = False, quality: int = 90) -> None:
+    # Lossy q90 looks the same as lossless on real footage at about a quarter of the size;
+    # the alpha channel stays lossless either way (Pillow's alpha_quality defaults to 100).
     frames = _load_rgba(frame_paths)
     if pingpong:
         frames = pingpong_sequence(frames)

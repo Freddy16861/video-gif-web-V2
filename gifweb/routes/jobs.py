@@ -8,7 +8,8 @@ from . import svc
 
 bp = Blueprint("jobs", __name__)
 
-FINISHED_STATUSES = {"completed", "failed"}
+FINISHED_STATUSES = {"completed", "failed", "cancelled"}
+CANCELLABLE_STATUSES = {"queued", "running"}
 MAX_LISTED = 30
 
 
@@ -57,6 +58,23 @@ def delete_job(job_id: str):
     if task.get("status") in ACTIVE_STATUSES:
         return jsonify({"error": "任务仍在处理，暂时不能删除"}), 409
     _remove(job_id)
+    return jsonify({"ok": True})
+
+
+@bp.post("/api/jobs/<jobid:job_id>/cancel")
+def cancel_job(job_id: str):
+    """Stop a queued or running job; its frames, GPU and memory are freed by the worker."""
+    store = svc().store
+    task = store.task(job_id)
+    if task is None:
+        return jsonify({"error": "任务不存在或已过期"}), 404
+    if task.get("status") not in CANCELLABLE_STATUSES:
+        return jsonify({"error": "任务已结束或正在写出文件，无法取消"}), 409
+    store.request_cancel(job_id)
+    if task.get("status") == "queued":  # the worker will see the flag as soon as it picks the job up
+        store.update_task(job_id, status="cancelled", progress=0, message="已取消")
+    else:
+        store.update_task(job_id, message="正在取消…")
     return jsonify({"ok": True})
 
 

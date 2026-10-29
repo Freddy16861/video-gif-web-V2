@@ -12,9 +12,9 @@ log = logging.getLogger(__name__)
 
 # Only these form fields may be stored, so a preset can never smuggle in arbitrary data.
 ALLOWED_FIELDS = {
-    "fps", "width", "threshold", "colors", "feather", "grow", "model", "output_mode", "workers",
-    "crop_left", "crop_right", "crop_top", "crop_bottom", "remove_bg", "remove_watermark",
-    "watermark_radius", "pingpong", "optimize", "legacy_flow", "smooth",
+    "fps", "width", "start", "duration", "threshold", "colors", "feather", "grow", "model", "output_mode", "workers",
+    "crop_left", "crop_right", "crop_top", "crop_bottom", "remove_bg", "pingpong", "optimize",
+    "legacy_flow", "smooth",
 }
 NAME_RE = re.compile(r"^[^\x00-\x1f]{1,40}$")
 MAX_PRESETS = 50

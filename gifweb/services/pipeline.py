@@ -1,4 +1,4 @@
-"""The background job: extract frames, clean watermark, matte, crop, then hand over to review."""
+"""The background job: extract frames, matte, crop, then hand over to the preview."""
 from __future__ import annotations
 
 import logging
@@ -7,47 +7,39 @@ from pathlib import Path
 
 from PIL import Image
 
-from ..config import Settings
+from ..config import VIDEO_ENGINE, Settings
 from ..options import JobOptions
 from ..store import JobStore, remove_job_files
-from ..util import boxes_to_metadata, utc_timestamp
-from . import imaging
-from .background import BackgroundModelError, remove_background_parallel
-from .frame_ops import generate_thumbnail
+from ..util import utc_timestamp
+from . import imaging, video_matting
+from .background import BackgroundModelError, release_memory, remove_background_parallel
 from .media import FFmpegError, extract_frames, prepare_image_frames
 from .outputs import extension_for, write_output
 
 log = logging.getLogger(__name__)
 
 
+class JobCancelled(Exception):
+    """The user pressed cancel; raised from the next progress update."""
+
+
 def job_dirs(settings: Settings, job_id: str) -> dict[str, Path]:
     root = settings.upload_dir / job_id
-    dirs = {"job_dir": root, "source_dir": root / "source", "processed_dir": root / "frames",
-            "thumb_dir": root / "thumbs", "trash_dir": root / "trash"}
+    dirs = {"job_dir": root, "source_dir": root / "source", "processed_dir": root / "frames"}
     for directory in dirs.values():
         directory.mkdir(parents=True, exist_ok=True)
     return dirs
 
 
-def frame_params(options: JobOptions, watermark_enabled: bool) -> dict:
-    return {"model": options.model, "feather": options.feather, "grow": options.grow,
-            "selected_bbox": options.selected_bbox, "remove_bg": options.remove_bg,
-            "remove_watermark": watermark_enabled, "watermark_radius": options.watermark_radius,
-            "threshold": options.threshold}
-
-
-def init_state(state: dict, settings: Settings, job_id: str, options: JobOptions, file_type: str) -> bool:
-    """Populate the job state the review UI reads. Returns whether watermark removal is active."""
+def init_state(state: dict, settings: Settings, job_id: str, options: JobOptions, file_type: str) -> None:
+    """Populate the job state the preview page reads."""
     dirs = job_dirs(settings, job_id)
-    watermark_enabled = bool((options.remove_watermark or options.watermark_boxes) and imaging.HAS_CV2)
     state.update({k: str(v) for k, v in dirs.items()})
     state.update(
         options=options.to_dict(),
         output_mode=options.output_mode,
         file_type=file_type,
         remove_bg=options.remove_bg,
-        watermark_settings={"enabled": watermark_enabled, "radius": options.watermark_radius,
-                            "manual_boxes": options.watermark_boxes},
         selected_bbox=options.selected_bbox,
         crop_margins=options.crop_margins,
         gif_settings={"fps": options.fps, "threshold": options.threshold,
@@ -57,68 +49,60 @@ def init_state(state: dict, settings: Settings, job_id: str, options: JobOptions
         legacy_flow=options.legacy_flow,
         model_name=options.model,
         width=options.width,
-        last_parameters=frame_params(options, watermark_enabled),
         updated_at=utc_timestamp(),
     )
-    return watermark_enabled
 
 
 def run_job(store: JobStore, settings: Settings, job_id: str, upload_path: Path,
             options: JobOptions, file_type: str) -> None:
     def update(**kwargs):
+        # Every stage reports progress (per frame while matting), so this is where a cancel lands.
+        if store.cancel_requested(job_id):
+            raise JobCancelled
         store.update_task(job_id, **kwargs)
 
     try:
         update(status="running", progress=10, message="正在准备源帧")
         state = store.state(job_id)
-        watermark_enabled = init_state(state, settings, job_id, options, file_type)
-        dirs = {k: Path(state[k]) for k in ("job_dir", "source_dir", "processed_dir", "thumb_dir")}
+        init_state(state, settings, job_id, options, file_type)
+        dirs = {k: Path(state[k]) for k in ("job_dir", "source_dir", "processed_dir")}
 
         if file_type == "image":
             sources = prepare_image_frames(upload_path, dirs["source_dir"], options.width)
         else:
             sources = extract_frames(upload_path, dirs["source_dir"], options.fps, options.width,
-                                     settings.max_frames)
+                                     settings.max_frames, options.start, options.duration)
         processed: list[Path] = []
         for src in sorted(sources):
             dest = dirs["processed_dir"] / src.name
             shutil.copy(src, dest)
             processed.append(dest)
 
-        frame_watermarks = _clean_watermarks(update, processed, options, watermark_enabled)
         _matte(update, processed, options)
 
-        if options.smooth > 0 and options.remove_bg:
+        # The video engine is temporally consistent already; smoothing would only soften moving edges.
+        if options.smooth > 0 and options.remove_bg and options.model != VIDEO_ENGINE:
             update(progress=65, message="时序平滑中")
             imaging.smooth_alpha_sequence(processed, options.smooth)
 
         if processed and any(options.crop_margins.values()):
             update(progress=70, message="正在裁剪")
-            frame_watermarks = _crop_all(processed, options, frame_watermarks)
+            _crop_all(processed, options)
 
         if options.legacy_flow:
             _finish_directly(store, settings, job_id, processed, options, file_type, update)
             return
 
-        records = []
-        for idx, path in enumerate(processed):
-            thumb_name = f"{path.stem}_thumb.png"
-            generate_thumbnail(path, dirs["thumb_dir"] / thumb_name)
-            records.append({
-                "index": idx, "filename": path.name, "source_filename": path.name,
-                "thumbnail": thumb_name, "deleted": False, "confirmed": False,
-                "last_updated": utc_timestamp(),
-                "params": frame_params(options, watermark_enabled),
-                "manual_mask": None,
-                "watermarks": frame_watermarks.get(path.name, []),
-            })
+        records = [{"index": idx, "filename": path.name} for idx, path in enumerate(processed)]
         with store.lock(job_id):
             state.update(frames=records, frames_ready=True, reverse_appended=False,
                          review_url=f"/review/{job_id}", frame_count=len(records),
                          updated_at=utc_timestamp())
-        update(status="review", progress=100, message="帧已就绪，等待检查", download_url=None,
+        update(status="review", progress=100, message="已就绪，请预览", download_url=None,
                review_url=state["review_url"])
-    except BackgroundModelError as exc:
+    except JobCancelled:
+        _cancelled(store, settings, job_id)
+    except (BackgroundModelError, video_matting.VideoMattingError) as exc:
         _fail(store, settings, job_id, str(exc))
     except FFmpegError as exc:
         _fail(store, settings, job_id, str(exc))
@@ -127,6 +111,16 @@ def run_job(store: JobStore, settings: Settings, job_id: str, upload_path: Path,
         _fail(store, settings, job_id, f"处理失败：{exc}")
     finally:
         upload_path.unlink(missing_ok=True)
+        store.clear_cancel(job_id)
+        release_memory()  # after the except blocks, so the traceback no longer pins the frames
+
+
+def _cancelled(store: JobStore, settings: Settings, job_id: str) -> None:
+    log.info("Job %s cancelled", job_id)
+    remove_job_files(job_id, settings.upload_dir, settings.output_dir)
+    if store.exists(job_id):
+        store.state(job_id)["frames_ready"] = False
+        store.update_task(job_id, status="cancelled", progress=0, message="已取消", error=None)
 
 
 def _fail(store: JobStore, settings: Settings, job_id: str, message: str) -> None:
@@ -138,34 +132,21 @@ def _fail(store: JobStore, settings: Settings, job_id: str, message: str) -> Non
         store.update_task(job_id, status="failed", progress=100, message="处理失败", error=message)
 
 
-def _clean_watermarks(update, processed, options, enabled) -> dict[str, list]:
-    result: dict[str, list] = {path.name: [] for path in processed}
-    if not processed:
-        return result
-    total = len(processed)
-    if options.watermark_boxes:
-        metadata = boxes_to_metadata(options.watermark_boxes)
-        for idx, path in enumerate(processed, start=1):
-            with Image.open(path) as img:
-                imaging.remove_watermark_boxes(img.convert("RGBA"), options.watermark_boxes,
-                                               options.watermark_radius).save(path)
-            result[path.name] = [dict(item) for item in metadata]
-            update(progress=25 + int(8 * idx / total), message=f"去水印 {idx}/{total}")
-    elif enabled:
-        update(progress=25, message="正在检测水印")
-        for idx, path in enumerate(processed, start=1):
-            with Image.open(path) as img:
-                cleaned, boxes = imaging.apply_watermark_removal(img.convert("RGBA"), options.watermark_radius)
-                if boxes:
-                    cleaned.save(path)
-            result[path.name] = boxes
-            update(progress=25 + int(8 * idx / total), message=f"去水印 {idx}/{total}")
-    elif options.remove_watermark and not imaging.HAS_CV2:
-        update(progress=30, message="未安装 OpenCV，已跳过去水印")
-    return result
-
-
 def _matte(update, processed, options) -> None:
+    if options.remove_bg and processed and options.model == VIDEO_ENGINE:
+        update(progress=35, message="正在加载视频抠图模型")
+        prompt = video_matting.SubjectPrompt(points=options.frame_points(), box=options.frame_bbox())
+
+        def report(fraction: float) -> None:
+            stage = "追踪主体" if fraction <= 0.5 else "细化边缘"
+            update(progress=35 + int(30 * fraction), message=f"视频抠图：{stage} {int(fraction * 100)}%")
+
+        video_matting.matte_frames(processed, prompt, report)
+        if options.feather or options.grow:
+            for path in processed:
+                with Image.open(path) as img:
+                    imaging.apply_alpha_adjust(img.convert("RGBA"), options.feather, options.grow).save(path)
+        return
     if options.remove_bg and processed:
         total, done = len(processed), 0
 
@@ -176,24 +157,20 @@ def _matte(update, processed, options) -> None:
 
         update(progress=35, message="正在加载抠图模型并抠图")
         remove_background_parallel(processed, options.model, options.feather, options.grow,
-                                   options.workers, options.selected_bbox, tick)
+                                   options.workers, options.frame_bbox(), tick)
         return
     update(progress=35, message="跳过抠图")
     if options.selected_bbox:
         for path in processed:
             with Image.open(path) as img:
-                imaging.apply_component_bbox(img.convert("RGBA"), options.selected_bbox).save(path)
+                imaging.apply_component_bbox(img.convert("RGBA"), options.frame_bbox()).save(path)
 
 
-def _crop_all(processed, options, frame_watermarks) -> dict[str, list]:
-    adjusted: dict[str, list] = {}
+def _crop_all(processed, options) -> None:
     for path in processed:
         with Image.open(path) as img:
-            cropped, regions = imaging.crop_to_margins(img.convert("RGBA"), options.crop_margins,
-                                                       frame_watermarks.get(path.name, []))
+            cropped = imaging.crop_to_margins(img.convert("RGBA"), options.crop_margins)
         cropped.save(path)
-        adjusted[path.name] = regions
-    return adjusted
 
 
 def _finish_directly(store, settings, job_id, processed, options, file_type, update) -> None:

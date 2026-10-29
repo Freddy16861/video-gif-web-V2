@@ -66,31 +66,25 @@ def parse_bbox(raw: Optional[str]) -> Optional[list[int]]:
     return None
 
 
-def parse_boxes(raw: Optional[str]) -> list[list[int]]:
+MAX_SUBJECT_POINTS = 20
+
+
+def parse_points(raw: Optional[str]) -> list[list[int]]:
+    """Subject clicks as [[x, y, label], ...]; label 1 keeps that spot, 0 removes it."""
     if not raw:
         return []
     try:
         data = json.loads(raw)
     except (json.JSONDecodeError, TypeError):
         return []
-    boxes: list[list[int]] = []
+    points: list[list[int]] = []
     if isinstance(data, list):
-        for item in data:
-            if isinstance(item, (list, tuple)) and len(item) == 4:
+        for item in data[:MAX_SUBJECT_POINTS]:
+            if isinstance(item, (list, tuple)) and len(item) == 3:
                 try:
-                    boxes.append([int(v) for v in item])
+                    x, y, label = (int(round(float(v))) for v in item)
                 except (TypeError, ValueError):
                     continue
-    return boxes
-
-
-def boxes_to_metadata(boxes: list[list[int]]) -> list[dict]:
-    result = []
-    for box in boxes:
-        if len(box) != 4:
-            continue
-        x1, y1, x2, y2 = (int(v) for v in box)
-        if x2 - x1 <= 0 or y2 - y1 <= 0:
-            continue
-        result.append({"bbox": [x1, y1, x2, y2], "area": (x2 - x1) * (y2 - y1), "score": 1.0})
-    return result
+                if x >= 0 and y >= 0:
+                    points.append([x, y, 1 if label else 0])
+    return points

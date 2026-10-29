@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from logging.handlers import RotatingFileHandler
@@ -11,7 +12,8 @@ from typing import Optional
 from flask import Flask
 from werkzeug.routing import BaseConverter
 
-from .config import BASE_DIR, DEFAULT_MODEL, MODEL_CHOICES, OUTPUT_MODES, Settings
+from .config import BASE_DIR, OUTPUT_MODES, VIDEO_ENGINE, Settings
+from .services import device
 from .maintenance import run_cleanup, start_cleanup_thread
 from .presets import PresetStore
 from .store import JobStore
@@ -74,8 +76,10 @@ def create_app(settings: Optional[Settings] = None, *, start_background: bool = 
     app.extensions["gifweb"] = services
     logging.getLogger(__name__).info("Started; restored %d job(s)", restored)
 
-    app.context_processor(lambda: {"model_choices": MODEL_CHOICES, "output_modes": OUTPUT_MODES,
-                                   "default_model": DEFAULT_MODEL, "max_upload_mb": settings.max_upload_mb})
+    app.context_processor(lambda: {"model_choices": device.model_choices(), "output_modes": OUTPUT_MODES,
+                                   "default_model": device.default_model(), "video_engine": VIDEO_ENGINE,
+                                   "device": device.detect()["device"], "max_upload_mb": settings.max_upload_mb,
+                                   "max_frames": settings.max_frames})
 
     @app.after_request
     def security_headers(response):
@@ -93,4 +97,6 @@ def create_app(settings: Optional[Settings] = None, *, start_background: bool = 
     if start_background:
         run_cleanup(store, settings)
         start_cleanup_thread(store, settings)
+        # Probe the GPU now (it loads a small model) so the first page view does not wait for it.
+        threading.Thread(target=device.detect, name="gifweb-device", daemon=True).start()
     return app

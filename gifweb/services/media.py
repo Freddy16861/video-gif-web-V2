@@ -44,15 +44,20 @@ def run_ffmpeg(cmd: list[str]) -> None:
 
 
 def _scale_filter(width: Optional[int]) -> list[str]:
-    # -2 keeps the height even and proportional.
-    return [f"scale={width}:-2:flags=lanczos"] if width else []
+    # Only ever shrink (never upscale); -2 keeps the height even and proportional.
+    return [f"scale='min({width},iw)':-2:flags=lanczos"] if width else []
 
 
 def extract_frames(video_path: Path, frames_dir: Path, fps: Optional[int], width: Optional[int],
-                   max_frames: int) -> list[Path]:
+                   max_frames: int, start: float = 0.0, duration: float = 0.0) -> list[Path]:
     frames_dir.mkdir(parents=True, exist_ok=True)
     filters = ([f"fps={fps}"] if fps else []) + _scale_filter(width)
-    cmd = [find_ffmpeg(), "-y", "-i", str(video_path), "-an"]
+    cmd = [find_ffmpeg(), "-y"]
+    if start > 0:
+        cmd += ["-ss", f"{start:g}"]
+    cmd += ["-i", str(video_path), "-an"]
+    if duration > 0:
+        cmd += ["-t", f"{duration:g}"]
     if filters:
         cmd += ["-vf", ",".join(filters)]
     cmd += ["-frames:v", str(max_frames), "-pix_fmt", "rgba", str(frames_dir / "frame_%06d.png")]
@@ -63,9 +68,12 @@ def extract_frames(video_path: Path, frames_dir: Path, fps: Optional[int], width
     return frames
 
 
-def extract_preview_frame(video_path: Path, output_path: Path, width: Optional[int]) -> None:
+def extract_preview_frame(video_path: Path, output_path: Path, width: Optional[int], start: float = 0.0) -> None:
     filters = _scale_filter(width)
-    cmd = [find_ffmpeg(), "-y", "-i", str(video_path), "-an", "-pix_fmt", "rgba"]
+    cmd = [find_ffmpeg(), "-y"]
+    if start > 0:
+        cmd += ["-ss", f"{start:g}"]
+    cmd += ["-i", str(video_path), "-an", "-pix_fmt", "rgba"]
     if filters:
         cmd += ["-vf", ",".join(filters)]
     cmd += ["-frames:v", "1", str(output_path)]
@@ -73,7 +81,7 @@ def extract_preview_frame(video_path: Path, output_path: Path, width: Optional[i
 
 
 def resize_to_width(image: Image.Image, width: Optional[int]) -> Image.Image:
-    if width and width > 0 and image.width != width:
+    if width and 0 < width < image.width:
         height = max(1, int(image.height * width / image.width))
         return image.resize((width, height), Image.LANCZOS)
     return image

@@ -24,6 +24,7 @@ class JobStore:
         self._tasks: dict[str, dict] = {}
         self._states: dict[str, dict] = {}
         self._locks: dict[str, RLock] = {}
+        self._cancel_requested: set[str] = set()
         self._guard = RLock()
 
     # ------------------------------------------------------------ registry
@@ -62,6 +63,19 @@ class JobStore:
     def lock(self, job_id: str) -> RLock:
         with self._guard:
             return self._locks.setdefault(job_id, RLock())
+
+    # ------------------------------------------------------------ cancellation
+    def request_cancel(self, job_id: str) -> None:
+        """Ask the worker running `job_id` to stop at its next progress update."""
+        with self._guard:
+            self._cancel_requested.add(job_id)
+
+    def cancel_requested(self, job_id: str) -> bool:
+        return job_id in self._cancel_requested
+
+    def clear_cancel(self, job_id: str) -> None:
+        with self._guard:
+            self._cancel_requested.discard(job_id)
 
     # ------------------------------------------------------------ persistence
     def _path(self, job_id: str) -> Path:
@@ -108,6 +122,7 @@ class JobStore:
             self._tasks.pop(job_id, None)
             self._states.pop(job_id, None)
             self._locks.pop(job_id, None)
+            self._cancel_requested.discard(job_id)
         self._path(job_id).unlink(missing_ok=True)
 
     def expired(self, ttl_hours: float) -> list[str]:

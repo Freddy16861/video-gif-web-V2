@@ -4,15 +4,17 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields
 from typing import Mapping, Optional
 
-from .config import DEFAULT_MODEL, OUTPUT_MODES, Settings
+from .config import OUTPUT_MODES, Settings
 from .services.background import normalize_model
-from .util import clamp, parse_bbox, parse_boxes, parse_non_negative_int, str_to_bool
+from .util import clamp, parse_bbox, parse_non_negative_int, parse_points, str_to_bool
 
 
 @dataclass
 class JobOptions:
     fps: int = 12
     width: Optional[int] = None
+    start: float = 0.0     # seconds into the video
+    duration: float = 0.0  # seconds to use; 0 = until the end
     threshold: int = 128
     feather: float = 0.0
     grow: int = 0
@@ -22,17 +24,32 @@ class JobOptions:
     crop_top: int = 0
     crop_right: int = 0
     crop_bottom: int = 0
-    watermark_radius: int = 3
-    model: str = DEFAULT_MODEL
+    model: str = ""  # empty = the default model for this machine (see services.device)
     remove_bg: bool = False
-    remove_watermark: bool = False
-    watermark_boxes: list = field(default_factory=list)
     pingpong: bool = False
     optimize: bool = False
     output_mode: str = "gif"
     selected_bbox: Optional[list] = None
+    subject_points: list = field(default_factory=list)  # [[x, y, label], ...] clicked on the preview
     legacy_flow: bool = False
     smooth: float = 0.0  # temporal alpha smoothing strength, 0..1
+
+    @property
+    def crop_offset(self) -> tuple[int, int]:
+        """Where the cropped preview's (0, 0) sits on the uncropped frame the matting runs on."""
+        return self.crop_left, self.crop_top
+
+    def frame_bbox(self) -> Optional[list]:
+        """selected_bbox (picked on the cropped preview) in uncropped frame coordinates."""
+        if not self.selected_bbox:
+            return None
+        dx, dy = self.crop_offset
+        x1, y1, x2, y2 = self.selected_bbox
+        return [x1 + dx, y1 + dy, x2 + dx, y2 + dy]
+
+    def frame_points(self) -> list:
+        dx, dy = self.crop_offset
+        return [[x + dx, y + dy, label] for x, y, label in self.subject_points]
 
     @property
     def crop_margins(self) -> dict:
@@ -81,12 +98,11 @@ def parse_options(form: Mapping, settings: Settings, default_workers: int = 2,
     if file_type == "image":
         output_mode = "png"
 
-    boxes = parse_boxes(form.get("watermark_boxes"))
-    remove_watermark = str_to_bool(form.get("remove_watermark")) or bool(boxes)
-
     return JobOptions(
         fps=clamp(_int(form, "fps", 12), 1, 60),
         width=width,
+        start=clamp(_float(form, "start", 0.0), 0.0, 86400.0),
+        duration=clamp(_float(form, "duration", 0.0), 0.0, 3600.0),
         threshold=clamp(_int(form, "threshold", 128), 0, 255),
         feather=clamp(_float(form, "feather", 0.0), 0.0, 10.0),
         grow=clamp(_int(form, "grow", 0), -10, 10),
@@ -96,15 +112,13 @@ def parse_options(form: Mapping, settings: Settings, default_workers: int = 2,
         crop_top=parse_non_negative_int(form.get("crop_top")),
         crop_right=parse_non_negative_int(form.get("crop_right")),
         crop_bottom=parse_non_negative_int(form.get("crop_bottom")),
-        watermark_radius=clamp(_int(form, "watermark_radius", 3), 1, 32),
         model=normalize_model(form.get("model")),
         remove_bg=str_to_bool(form.get("remove_bg")),
-        remove_watermark=remove_watermark,
-        watermark_boxes=boxes,
         pingpong=str_to_bool(form.get("pingpong")),
         optimize=str_to_bool(form.get("optimize")),
         output_mode=output_mode,
         selected_bbox=parse_bbox(form.get("component_bbox")),
+        subject_points=parse_points(form.get("subject_points")),
         legacy_flow=str_to_bool(form.get("legacy_flow")),
         smooth=clamp(_float(form, "smooth", 0.0), 0.0, 1.0),
     )

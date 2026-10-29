@@ -1,0 +1,23 @@
+# NVIDIA GPU (CUDA 13 libraries come as pip packages; only a recent NVIDIA driver is needed).
+# Install this INSTEAD of requirements.txt; onnxruntime and onnxruntime-gpu must not both be installed.
+-r requirements-base.txt
+onnxruntime-gpu==1.31.0
+nvidia-cuda-runtime==13.4.92
+nvidia-cublas==13.8.0.4
+nvidia-cudnn-cu13==9.27.0.42
+nvidia-cufft==12.4.0.43
+nvidia-curand==10.4.4.72
+nvidia-cuda-nvrtc==13.4.92
+# Video matting engine (SAM 2 tracks the subject, MatAnyone 2 refines the edge).
+# PyTorch's CUDA 13 build matches the CUDA 13 libraries above. MatAnyone 2 itself is vendored in
+# third_party/matanyone2 because its upstream package does not build; these are its runtime deps.
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.11.0+cu130
+torchvision==0.26.0+cu130
+SAM-2 @ git+https://github.com/facebookresearch/sam2.git@2b90b9f5ceec907a1c18123530e92e794ad901a4
+omegaconf==2.3.1
+hydra-core==1.3.7
+huggingface_hub==2.3.0
+safetensors==0.8.0
+imageio==2.38.1
+tqdm==4.70.1

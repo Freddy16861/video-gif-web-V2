@@ -6,7 +6,8 @@
   const count = document.getElementById('queueCount');
   const clearBtn = document.getElementById('clearFinished');
   const ACTIVE = new Set(['queued', 'running', 'finalizing']);
-  const STATUS = { queued: '排队中', running: '处理中', finalizing: '生成文件中', review: '等待检查', completed: '已完成', failed: '处理失败' };
+  const CANCELLABLE = new Set(['queued', 'running']);
+  const STATUS = { queued: '排队中', running: '处理中', finalizing: '生成文件中', review: '等待预览', completed: '已完成', failed: '处理失败', cancelled: '已取消' };
   const KIND = { video: '视频', image: '图片' };
   const MODE = { gif: 'GIF', webp: 'WebP', apng: 'APNG', png: 'PNG' };
   let timer = null;
@@ -39,7 +40,7 @@
       item.append(el('h3', '', job.source_name));
       const meta = [KIND[job.file_type], MODE[job.output_mode], job.frame_count ? `${job.frame_count} 帧` : '', timeLabel(job.created_at)].filter(Boolean).join(' · ');
       item.append(el('div', 'queue-meta', meta));
-      const statusText = job.status === 'failed' ? (job.error || '处理失败') : `${STATUS[job.status] || job.status}${job.message ? ' · ' + job.message : ''}`;
+      const statusText = job.status === 'failed' ? (job.error || '处理失败') : `${STATUS[job.status] || job.status}${job.message && job.message !== STATUS[job.status] ? ' · ' + job.message : ''}`;
       item.append(el('div', 'queue-status', statusText));
       if (ACTIVE.has(job.status)) {
         const track = el('div', 'progress-track');
@@ -50,7 +51,13 @@
       }
       const actions = el('div', 'queue-actions');
       if (ACTIVE.has(job.status)) actions.append(link(`/status/${job.id}`, '查看进度', 'text-button'));
-      if (job.review_url) actions.append(link(job.review_url, '继续检查', 'text-button'));
+      if (CANCELLABLE.has(job.status)) {
+        const stop = el('button', 'text-button danger-text', '取消');
+        stop.type = 'button';
+        stop.addEventListener('click', () => cancel(job));
+        actions.append(stop);
+      }
+      if (job.review_url) actions.append(link(job.review_url, '打开预览', 'text-button'));
       if (job.status === 'completed' && job.download_url) actions.append(link(job.download_url, '下载', 'quiet-button'));
       if (!ACTIVE.has(job.status)) {
         const del = el('button', 'text-button danger-text', '删除');
@@ -74,6 +81,17 @@
     } catch (_) {
       timer = setTimeout(load, 15000);
     }
+  }
+
+  async function cancel(job) {
+    if (!window.confirm(`取消任务「${job.source_name}」？已处理的帧会被删除。`)) return;
+    try {
+      await GifWeb.postJson(`/api/jobs/${job.id}/cancel`, {});
+      GifWeb.toast('正在取消任务', 'success');
+    } catch (err) {
+      GifWeb.toast(err.message, 'error');
+    }
+    load();
   }
 
   async function remove(job) {

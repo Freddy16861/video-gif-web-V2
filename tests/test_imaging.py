@@ -13,18 +13,14 @@ def test_build_crop_box_clamps_margins():
     assert right > left and bottom > top
 
 
-def test_crop_to_margins_shifts_regions():
+def test_crop_to_margins_crops():
     image = Image.new("RGBA", (100, 80), (255, 0, 0, 255))
-    regions = [{"bbox": [20, 20, 60, 50], "area": 1200, "score": 1.0}]
-    cropped, adjusted = imaging.crop_to_margins(image, {"left": 10, "top": 10, "right": 0, "bottom": 0}, regions)
-    assert cropped.size == (90, 70)
-    assert adjusted[0]["bbox"] == [10, 10, 50, 40]
+    assert imaging.crop_to_margins(image, {"left": 10, "top": 10, "right": 0, "bottom": 0}).size == (90, 70)
 
 
 def test_crop_to_margins_noop():
     image = Image.new("RGBA", (10, 10))
-    cropped, regions = imaging.crop_to_margins(image, {}, [{"bbox": [0, 0, 1, 1]}])
-    assert cropped is image and regions == [{"bbox": [0, 0, 1, 1]}]
+    assert imaging.crop_to_margins(image, {}) is image
 
 
 def test_alpha_threshold_removes_faint_pixels():
@@ -47,20 +43,6 @@ def test_component_bbox_clears_outside():
     out = imaging.apply_component_bbox(image, [2, 2, 5, 5])
     alpha = np.array(out.getchannel("A"))
     assert alpha[3, 3] == 255 and alpha[0, 0] == 0 and alpha[9, 9] == 0
-
-
-def test_mask_scales_rects_and_strokes():
-    payload = {"rects": [[0, 0, 10, 10]], "width": 20, "height": 20,
-               "strokes": [{"points": [[15, 15], [18, 18]], "radius": 1}]}
-    mask = np.array(imaging.build_mask_from_payload(payload, (40, 40)))
-    assert mask[10, 10] == 255 and mask[35, 35] == 255 and mask[25, 5] == 0
-
-
-def test_manual_strokes_erase_alpha():
-    image = Image.new("RGBA", (20, 20), (9, 9, 9, 255))
-    payload = {"strokes": [{"points": [[10, 10]], "radius": 3}], "width": 20, "height": 20}
-    out = imaging.apply_manual_strokes(image, payload)
-    assert out.getpixel((10, 10))[3] == 0 and out.getpixel((0, 0))[3] == 255
 
 
 def test_detect_components_finds_blob():
@@ -90,10 +72,15 @@ def test_smooth_alpha_sequence_rewrites_files(tmp_path):
     assert Image.open(paths[1]).getpixel((0, 0))[3] == 200
 
 
-def test_inpaint_fills_masked_area():
-    image = Image.new("RGBA", (40, 40), (50, 100, 150, 255))
-    image.paste((255, 255, 255, 255), (15, 15, 25, 25))
-    mask = imaging.build_mask_from_payload({"rects": [[15, 15, 25, 25]], "width": 40, "height": 40}, (40, 40))
-    out = imaging.inpaint_with_mask(image, mask, radius=3)
-    r, g, b, a = out.getpixel((20, 20))
-    assert a == 255 and abs(r - 50) < 40 and abs(b - 150) < 40
+def test_bound_alpha_clears_far_pixels_and_fills_the_core():
+    from gifweb.services.video_matting import bound_alpha
+    mask = np.zeros((100, 100), bool)
+    mask[30:70, 30:70] = True
+    alpha = np.zeros((100, 100), np.float32)
+    alpha[0:5, 0:5] = 1.0       # stray blob far from the tracked subject
+    alpha[68:72, 50] = 0.5      # soft edge right at the mask border
+    out = bound_alpha(alpha, mask)
+    assert out[2, 2] == 0.0
+    assert out[50, 50] == 1.0   # solid interior kept even though MatAnyone said 0
+    assert 0.3 < out[70, 50] <= 0.5
+    assert not bound_alpha(alpha, np.zeros_like(mask)).any()

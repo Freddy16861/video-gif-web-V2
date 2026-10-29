@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{% block title %}动图工坊 · 视频转透明动图{% endblock %}</title>
+    <title>{% block title %}Fredgif · 视频转透明动图{% endblock %}</title>
     <script>
       /* apply the saved theme before first paint to avoid a flash */
       try { var t = new URLSearchParams(location.search).get('theme') || localStorage.getItem('gifweb-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
@@ -16,7 +16,7 @@
   <body{% block body_attrs %}{% endblock %}>
     <div class="shell">
       <header>
-        <a class="brand" href="{{ url_for('pages.index') }}" aria-label="动图工坊首页"><span class="brand-mark">g.</span>动图工坊<span class="local-tag">本机</span></a>
+        <a class="brand" href="{{ url_for('pages.index') }}" aria-label="Fredgif 首页"><span class="brand-mark">g.</span>Fredgif<span class="local-tag">本机</span></a>
         <div class="header-actions">
           <span id="health-pill" class="service-status online">服务运行中</span>
           <button type="button" class="icon-button" data-theme-toggle aria-label="切换主题" title="切换浅色 / 深色">◐</button>
@@ -26,7 +26,7 @@
       <main>
         {% block content %}{% endblock %}
       </main>
-      <footer>{% block footer %}<span>动图工坊</span><span>本地处理，文件不会离开这台电脑。</span>{% endblock %}</footer>
+      <footer>{% block footer %}<span>Fredgif</span><span>本地处理，文件不会离开这台电脑。</span>{% endblock %}</footer>
     </div>
     <div id="toast" class="toast-container" role="status" aria-live="polite"></div>
     <script src="{{ url_for('static', filename='js/common.js') }}"></script>

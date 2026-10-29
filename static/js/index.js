@@ -1,9 +1,5 @@
       const form = document.getElementById('main-form');
       const previewBtn = document.getElementById('preview-btn');
-      const detectWatermarkBtn = document.getElementById('detect-watermark');
-      const applyWatermarkBtn = document.getElementById('apply-watermark');
-      const removeWatermarkCheckbox = form.remove_watermark;
-      const watermarkRadiusInput = form.watermark_radius;
       const previewImg = document.getElementById('preview-image');
       const previewPlaceholder = document.getElementById('preview-placeholder');
       const previewBox = document.getElementById('preview-box');
@@ -12,9 +8,10 @@
       const componentListEl = document.getElementById('component-list');
       const clearComponentBtn = document.getElementById('clear-component');
       const componentInput = document.getElementById('component_bbox');
-      const watermarkListEl = document.getElementById('watermark-list');
-      const clearWatermarkBtn = document.getElementById('clear-watermark');
-      const watermarkInput = document.getElementById('watermark_boxes');
+      const pointsInput = document.getElementById('subject_points');
+      const clearPointsBtn = document.getElementById('clear-points');
+      const pointsHint = document.getElementById('points-hint');
+      const VIDEO_ENGINE = document.body.dataset.videoEngine;
       const cropInputs = {
         left: form.crop_left,
         right: form.crop_right,
@@ -25,11 +22,12 @@
       let previewTimer = null;
       let lastSignature = '';
       let components = [];
-      let watermarks = [];
       let imageSize = { width: 0, height: 0 };
       let selectedComponentId = null;
       let cropBox = null;
       let dragState = null;
+      let pointerDown = null;  // where the current press started, to tell a click from a drag
+      let subjectPoints = [];  // [[x, y, label]] on the preview image; label 1 keep, 0 remove
 
       window.onerror = (message, source, lineno, colno, error) => {
         if (previewMsg) {
@@ -38,8 +36,8 @@
         return false;
       };
 
-      const PRESET_VALUE_FIELDS = ['fps','width','threshold','feather','grow','colors','model','output_mode','workers','smooth','crop_left','crop_right','crop_top','crop_bottom','watermark_radius'];
-      const PRESET_CHECK_FIELDS = ['remove_bg','remove_watermark','pingpong','optimize','legacy_flow'];
+      const PRESET_VALUE_FIELDS = ['fps','width','start','duration','threshold','feather','grow','colors','model','output_mode','workers','smooth','crop_left','crop_right','crop_top','crop_bottom'];
+      const PRESET_CHECK_FIELDS = ['remove_bg','pingpong','optimize','legacy_flow'];
 
       const buildFormData = () => {
         const fd = new FormData();
@@ -54,22 +52,49 @@
           }
         });
         if (form.remove_bg.checked) fd.append('remove_bg', 'on');
-        if (removeWatermarkCheckbox && removeWatermarkCheckbox.checked) fd.append('remove_watermark', 'on');
         if (form.pingpong && form.pingpong.checked) fd.append('pingpong', 'on');
         if (form.optimize && form.optimize.checked) fd.append('optimize', 'on');
         if (form.legacy_flow && form.legacy_flow.checked) fd.append('legacy_flow', 'on');
         if (componentInput.value) fd.append('component_bbox', componentInput.value);
-        if (watermarkInput.value) fd.append('watermark_boxes', watermarkInput.value);
+        if (pointsInput.value) fd.append('subject_points', pointsInput.value);
         return fd;
+      };
+
+      const videoMode = () => form.remove_bg.checked && form.model.value === VIDEO_ENGINE;
+
+      const renderPoints = () => {
+        pointsInput.value = subjectPoints.length ? JSON.stringify(subjectPoints.map((p) => p.map(Math.round))) : '';
+        clearPointsBtn.style.display = subjectPoints.length ? 'inline-block' : 'none';
+        const keep = subjectPoints.filter((p) => p[2] === 1).length;
+        const drop = subjectPoints.length - keep;
+        pointsHint.textContent = subjectPoints.length
+          ? `已点选 ${keep} 处主体${drop ? `、排除 ${drop} 处` : ''}`
+          : videoMode() ? '点一下要保留的主体；Shift+点击 或 右键 排除区域。不点则自动识别。'
+            : !form.remove_bg.checked ? '勾选“去除背景”后，可在预览上点选主体。'
+              : '选择“视频抠图”模型后，可在预览上点选主体。';
+      };
+
+      const clearPoints = (refresh = false) => {
+        if (!subjectPoints.length) return;
+        subjectPoints = [];
+        renderPoints();
+        drawOverlay();
+        if (refresh) schedulePreview(true);
+      };
+
+      const addPoint = (event, pos) => {
+        if (!videoMode() || !previewImg.src || !imageSize.width) return;
+        const label = event.shiftKey || event.button === 2 ? 0 : 1;
+        subjectPoints.push([clamp(pos.x, 0, imageSize.width - 1), clamp(pos.y, 0, imageSize.height - 1), label]);
+        renderPoints();
+        drawOverlay();
+        schedulePreview(true);
       };
 
       const resetSelection = () => {
         selectedComponentId = null;
         componentInput.value = '';
         renderComponentList();
-        watermarks = [];
-        watermarkInput.value = '';
-        renderWatermarkList();
         drawOverlay(true);
       };
 
@@ -186,6 +211,7 @@
       };
 
       const beginDrag = (event) => {
+        pointerDown = { x: event.clientX, y: event.clientY };
         if (!cropBox || !previewImg.src) return;
         const pos = toImageCoords(event);
         const handle = getHandleType(pos);
@@ -269,6 +295,17 @@
       };
 
       const finishDrag = (event) => {
+        const isClick = pointerDown && event.type === 'pointerup'
+          && Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y) < 5;
+        pointerDown = null;
+        if (isClick && videoMode() && (!dragState || dragState.type === 'move')) {
+          if (dragState) {
+            cropBox = { ...dragState.original };
+            dragState = null;
+          }
+          addPoint(event, toImageCoords(event));
+          return;
+        }
         if (!dragState) return;
         if (event.pointerId !== undefined && dragState.pointerId === event.pointerId) {
           previewOverlay.releasePointerCapture(event.pointerId);
@@ -280,21 +317,11 @@
       };
 
       const runPreview = async (options = {}) => {
-        const { detectWatermark = false, preserveSelection = false } = options;
-        const previousSelections = new Map();
-        if (preserveSelection && watermarks.length) {
-          watermarks.forEach((wm) => {
-            const bbox = getWatermarkBbox(wm);
-            if (!bbox) return;
-            previousSelections.set(watermarkKey(bbox.map((value) => Math.round(Number(value)))), wm.selected !== false);
-          });
-        } else {
+        const { preserveSelection = false } = options;
+        if (!preserveSelection) {
           selectedComponentId = null;
           componentInput.value = '';
           renderComponentList();
-          watermarks = [];
-          watermarkInput.value = '';
-          renderWatermarkList();
           drawOverlay(true);
         }
 
@@ -307,18 +334,8 @@
           return;
         }
 
-        const hasSelection = Boolean(watermarkInput.value && watermarkInput.value.length);
-        const detectNow = detectWatermark || ((removeWatermarkCheckbox && removeWatermarkCheckbox.checked) && !hasSelection);
-        if (detectWatermark) {
-          lastSignature = '';
-        }
-        if (detectNow) {
-          if (typeof data.delete === 'function') data.delete('detect_watermark');
-          data.append('detect_watermark', 'on');
-        }
-
         const signature = Array.from(data.entries()).map(([k, v]) => `${k}:${v}`).join('|');
-        if (signature === lastSignature && !detectWatermark) return;
+        if (signature === lastSignature) return;
         lastSignature = signature;
 
         previewBtn.disabled = true;
@@ -338,23 +355,7 @@
           components = json.components || [];
           imageSize = { width: json.width, height: json.height };
           document.getElementById('preview-size').textContent = `${json.width} × ${json.height}`;
-          const rawWatermarks = json.watermarks || [];
-          watermarks = rawWatermarks
-            .map((wm, index) => {
-              const bboxRaw = getWatermarkBbox(wm);
-              if (!Array.isArray(bboxRaw) || bboxRaw.length !== 4) return null;
-              const bbox = bboxRaw.map((value) => Math.round(Number(value)));
-              const key = watermarkKey(bbox);
-              const selected = previousSelections.has(key) ? previousSelections.get(key) : true;
-              const base = Array.isArray(wm) ? {} : { ...wm };
-              const area = base.area && Number(base.area) > 0 ? Number(base.area) : Math.max(1, (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]));
-              const score = typeof base.score === 'number' ? base.score : 1.0;
-              return { ...base, id: base.id ?? index + 1, bbox, area, score, selected };
-            })
-            .filter(Boolean);
-
           renderComponentList();
-          renderWatermarkList();
           updateCropBoxFromInputs();
           previewImg.onload = () => {
             previewPlaceholder.style.display = 'none';
@@ -362,29 +363,16 @@
           };
           previewImg.src = json.image;
 
-          const componentMsg = components.length
-            ? '检测到主体，可点击下方按钮仅保留该区域。'
-            : '未检测到明显主体，可调整阈值或模型后重试。';
-          let watermarkMsg = '';
-          if (detectNow) {
-            watermarkMsg = watermarks.length
-              ? ` 检测到 ${watermarks.length} 处疑似水印，可在下方勾选需要去除的区域。`
-              : ' 未检测到明显水印，可尝试手动框选。';
-          } else if (removeWatermarkCheckbox && removeWatermarkCheckbox.checked) {
-            const selectedCount = watermarks.filter((wm) => wm.selected !== false).length;
-            watermarkMsg = selectedCount
-              ? ` 已选择 ${selectedCount} 处水印，将在处理时统一去除。`
-              : ' 当前未选择水印，将跳过自动去除。';
-          }
-          previewMsg.textContent = componentMsg + watermarkMsg;
+          const componentMsg = videoMode()
+            ? (subjectPoints.length ? '已按点选的主体预览第一帧。' : '已自动识别主体；不对的话在图上点一下要保留的主体。')
+            : (components.length ? '检测到主体，可点击下方按钮仅保留该区域。' : '未检测到明显主体，可调整阈值或模型后重试。');
+          previewMsg.textContent = componentMsg;
         } catch (err) {
           previewImg.src = '';
           previewMsg.textContent = err.message;
           previewPlaceholder.style.display = 'flex';
           components = [];
           renderComponentList();
-          watermarks = [];
-          renderWatermarkList();
           lastSignature = '';
         } finally {
           previewBtn.disabled = false;
@@ -409,64 +397,6 @@ function renderComponentList() {
         clearComponentBtn.style.display = 'inline-block';
       }
 
-      function watermarkKey(bbox) {
-        return bbox.map((value) => Math.round(Number(value))).join(',');
-      }
-
-      function getWatermarkBbox(wm) {
-        if (Array.isArray(wm)) return wm;
-        if (wm && Array.isArray(wm.bbox)) return wm.bbox;
-        return null;
-      }
-
-      function updateWatermarkInput() {
-        if (!watermarkInput) return;
-        const selected = watermarks
-          .filter((wm) => wm && wm.selected !== false)
-          .map((wm) => {
-            const bbox = getWatermarkBbox(wm);
-            return bbox ? bbox.map((value) => Math.round(Number(value))) : null;
-          })
-          .filter(Boolean);
-        watermarkInput.value = selected.length ? JSON.stringify(selected) : '';
-        if (clearWatermarkBtn) {
-          clearWatermarkBtn.style.display = watermarks.length ? 'inline-block' : 'none';
-        }
-      }
-
-      function renderWatermarkList() {
-        if (!watermarkListEl) return;
-        watermarkListEl.innerHTML = '';
-        if (!watermarks.length) {
-          if (clearWatermarkBtn) clearWatermarkBtn.style.display = 'none';
-          updateWatermarkInput();
-          return;
-        }
-        watermarks.forEach((wm, index) => {
-          const bbox = getWatermarkBbox(wm);
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.textContent = `水印 ${index + 1}`;
-          btn.className = wm && wm.selected === false ? '' : 'active';
-          btn.addEventListener('click', () => {
-            if (wm) wm.selected = wm.selected === false;
-            renderWatermarkList();
-            drawOverlay();
-          });
-          watermarkListEl.appendChild(btn);
-        });
-        if (clearWatermarkBtn) clearWatermarkBtn.style.display = 'inline-block';
-        updateWatermarkInput();
-      }
-
-      function clearWatermarkSelection() {
-        watermarks.forEach((wm) => {
-          if (wm) wm.selected = false;
-        });
-        renderWatermarkList();
-        drawOverlay();
-      }
-
       const selectComponent = (comp) => {
         selectedComponentId = comp.id;
         componentInput.value = JSON.stringify(comp.bbox);
@@ -489,7 +419,6 @@ function renderComponentList() {
         const ctx = previewOverlay.getContext('2d');
         const accent = themeColor('--accent', '#206747');
         const muted = themeColor('--muted', '#707a74');
-        const warn = themeColor('--warn', '#916114');
         const rect = previewBox.getBoundingClientRect();
         previewOverlay.width = rect.width;
         previewOverlay.height = rect.height;
@@ -550,29 +479,20 @@ function renderComponentList() {
             ctx.strokeRect(x, y, w, h);
           });
         }
-        if (watermarks.length) {
-          watermarks.forEach((wm) => {
-            const bbox = getWatermarkBbox(wm);
-            if (!Array.isArray(bbox) || bbox.length !== 4) return;
-            const [x1, y1, x2, y2] = bbox;
-            const x = x1 * scaleX;
-            const y = y1 * scaleY;
-            const w = (x2 - x1) * scaleX;
-            const h = (y2 - y1) * scaleY;
-            if (w <= 0 || h <= 0) return;
-            const isSelected = wm && wm.selected !== false;
-            ctx.setLineDash(isSelected ? [] : [4, 4]);
-            ctx.lineWidth = isSelected ? 2 : 1.5;
-            ctx.strokeStyle = isSelected ? warn : muted;
-            ctx.fillStyle = isSelected ? 'rgba(200, 140, 30, 0.28)' : 'rgba(120, 130, 125, 0.16)';
-            ctx.fillRect(x, y, w, h);
-            ctx.strokeRect(x, y, w, h);
-          });
-          ctx.setLineDash([]);
-        }
+        subjectPoints.forEach(([px, py, label]) => {
+          ctx.beginPath();
+          ctx.arc(px * scaleX, py * scaleY, 7, 0, Math.PI * 2);
+          ctx.fillStyle = label ? accent : themeColor('--error', '#b3261e');
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        });
       };
 
       form.addEventListener('change', (e) => {
+        if (['video', 'start', 'width'].includes(e.target.name)) clearPoints();
+        if (['model', 'remove_bg'].includes(e.target.name)) renderPoints();
         if (e.target.name === 'video') {
           lastSignature = '';
           resetSelection();
@@ -581,6 +501,7 @@ function renderComponentList() {
           return;
         }
         if (['crop_left', 'crop_right', 'crop_top', 'crop_bottom'].includes(e.target.name)) {
+          clearPoints();
           updateCropBoxFromInputs();
           schedulePreview(true);
           return;
@@ -600,27 +521,34 @@ function renderComponentList() {
       });
       previewOverlay.addEventListener('pointerup', finishDrag);
       previewOverlay.addEventListener('pointercancel', finishDrag);
+      previewOverlay.addEventListener('contextmenu', (event) => {
+        if (videoMode()) event.preventDefault();
+      });
       previewOverlay.addEventListener('pointerleave', (event) => {
         if (!dragState) updateCursorStyle(event);
       });
 
       previewBtn.addEventListener('click', () => runPreview());
       clearComponentBtn.addEventListener('click', clearComponent);
-      if (detectWatermarkBtn) detectWatermarkBtn.addEventListener('click', () => runPreview({ detectWatermark: true, preserveSelection: true }));
-      if (applyWatermarkBtn) applyWatermarkBtn.addEventListener('click', () => {
-        if (removeWatermarkCheckbox) removeWatermarkCheckbox.checked = true;
-        runPreview({ preserveSelection: true });
-      });
-      if (clearWatermarkBtn) clearWatermarkBtn.addEventListener('click', clearWatermarkSelection);
-      if (removeWatermarkCheckbox) removeWatermarkCheckbox.addEventListener('change', (event) => {
-        if (!event.target.checked) {
-          clearWatermarkSelection();
-          watermarkInput.value = '';
-        }
-      });
+      clearPointsBtn.addEventListener('click', () => clearPoints(true));
       window.addEventListener('resize', () => drawOverlay());
 
       updateCropBoxFromInputs();
+      renderPoints();
+
+      // Plain-language note under the model picker: what the selected model is for.
+      const modelHelp = document.getElementById('model-help');
+      const renderModelHelp = () => {
+        const option = form.model.selectedOptions[0];
+        modelHelp.hidden = !option;
+        if (!option) return;
+        modelHelp.innerHTML = '';
+        const name = document.createElement('b');
+        name.textContent = option.textContent.trim();
+        modelHelp.append(name, option.dataset.help || '');
+      };
+      form.model.addEventListener('change', renderModelHelp);
+      renderModelHelp();
 
 /* ---- parameter presets (stored server-side in data/presets.json) ---- */
 (() => {
@@ -650,7 +578,11 @@ function renderComponentList() {
     PRESET_CHECK_FIELDS.forEach((name) => {
       if (form.elements[name]) form.elements[name].checked = Boolean(values[name]);
     });
+    if (form.model.selectedIndex < 0) form.model.selectedIndex = 0;  // preset saved with a removed model
+    renderModelHelp();
+    renderPoints();
     updateCropBoxFromInputs();
+    form.start.dispatchEvent(new Event('input', { bubbles: true }));  // let the trim timeline pick up start/duration
     schedulePreview();
   };
 
@@ -707,6 +639,138 @@ function renderComponentList() {
   });
 
   refresh();
+})();
+
+/* ---- trim timeline: pick start/end on the video itself; writes the start/duration fields ---- */
+(() => {
+  const trim = document.getElementById('trim');
+  const video = document.getElementById('trim-video');
+  const startRange = document.getElementById('trim-start');
+  const endRange = document.getElementById('trim-end');
+  const fill = document.getElementById('trim-fill');
+  const readout = document.getElementById('trim-readout');
+  const note = document.getElementById('trim-note');
+  const startLabel = document.getElementById('trim-start-label');
+  const endLabel = document.getElementById('trim-end-label');
+  const playBtn = document.getElementById('trim-play');
+  const resetBtn = document.getElementById('trim-reset');
+  const input = form.elements['video'];
+  const maxFrames = Number(trim.dataset.maxFrames) || 0;
+  const MIN_LEN = 0.1;
+  const idleNote = note.textContent;
+  let total = 0;
+  let objectUrl = null;
+
+  const fmt = (s) => {
+    const m = Math.floor(s / 60);
+    return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`;
+  };
+  const values = () => [Number(startRange.value), Number(endRange.value)];
+
+  const render = () => {
+    if (!total) return;
+    const [s, e] = values();
+    fill.style.left = `${(s / total) * 100}%`;
+    fill.style.width = `${((e - s) / total) * 100}%`;
+    // When both thumbs sit at the right end, the start thumb must stay grabbable.
+    startRange.style.zIndex = s > total - 1 ? 2 : '';
+    startLabel.textContent = fmt(s);
+    endLabel.textContent = fmt(e);
+    const fps = Number(form.fps.value) || 12;
+    const frames = Math.round((e - s) * fps);
+    const over = maxFrames && frames > maxFrames;
+    readout.textContent = `${fmt(s)} – ${fmt(e)} · 共 ${(e - s).toFixed(1)} 秒 · 约 ${frames} 帧`;
+    readout.classList.toggle('is-warn', Boolean(over));
+    note.textContent = over ? `超过 ${maxFrames} 帧上限，只会取前 ${(maxFrames / fps).toFixed(1)} 秒` : idleNote;
+  };
+
+  // start/duration fields -> timeline (panel edits, presets, a new video)
+  const readFields = () => {
+    if (!total) return;
+    const s = clamp(Number(form.start.value) || 0, 0, total - MIN_LEN);
+    const d = Number(form.duration.value) || 0;
+    startRange.value = s;
+    endRange.value = d > 0 ? Math.min(total, s + d) : total;
+    render();
+  };
+
+  // timeline -> start/duration fields; only a new start changes the preview frame
+  const writeFields = () => {
+    const [s, e] = values();
+    const prevStart = Number(form.start.value) || 0;
+    form.start.value = String(s);
+    form.duration.value = e >= total - MIN_LEN ? '0' : (e - s).toFixed(1);
+    if (Math.abs(prevStart - s) > 1e-6) form.start.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  const seek = (t) => {
+    video.pause();
+    playBtn.textContent = '播放片段';
+    if (Number.isFinite(t)) video.currentTime = t;
+  };
+
+  startRange.addEventListener('input', () => {
+    const [s, e] = values();
+    if (s > e - MIN_LEN) startRange.value = Math.max(0, e - MIN_LEN);
+    seek(Number(startRange.value));
+    render();
+  });
+  endRange.addEventListener('input', () => {
+    const [s, e] = values();
+    if (e < s + MIN_LEN) endRange.value = Math.min(total, s + MIN_LEN);
+    seek(Number(endRange.value));
+    render();
+  });
+  startRange.addEventListener('change', writeFields);
+  endRange.addEventListener('change', writeFields);
+
+  resetBtn.addEventListener('click', () => {
+    startRange.value = 0;
+    endRange.value = total;
+    seek(0);
+    render();
+    writeFields();
+  });
+
+  playBtn.addEventListener('click', () => {
+    if (!video.paused) { seek(Number(startRange.value)); return; }
+    const [s, e] = values();
+    if (video.currentTime < s || video.currentTime >= e - 0.05) video.currentTime = s;
+    video.play().then(() => { playBtn.textContent = '停止'; }).catch(() => {});
+  });
+  video.addEventListener('timeupdate', () => {
+    if (!video.paused && video.currentTime >= Number(endRange.value)) seek(Number(startRange.value));
+  });
+
+  video.addEventListener('loadedmetadata', () => {
+    total = Number.isFinite(video.duration) ? Math.floor(video.duration * 10) / 10 : 0;
+    trim.hidden = total < MIN_LEN * 2;
+    if (trim.hidden) return;
+    startRange.max = total;
+    endRange.max = total;
+    readFields();
+    if ((Number(form.start.value) || 0) !== Number(startRange.value)) writeFields();  // start was past the end
+    seek(Number(startRange.value));
+  });
+  video.addEventListener('error', () => { total = 0; trim.hidden = true; });
+
+  input.addEventListener('change', () => {
+    const file = input.files && input.files[0];
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = null;
+    total = 0;
+    trim.hidden = true;
+    if (file && file.type.startsWith('video/')) {
+      objectUrl = URL.createObjectURL(file);
+      video.src = objectUrl;
+    } else {
+      video.removeAttribute('src');
+      video.load();
+    }
+  });
+
+  form.addEventListener('input', (e) => { if (['start', 'duration', 'fps'].includes(e.target.name)) readFields(); });
+  form.addEventListener('change', (e) => { if (['start', 'duration', 'fps'].includes(e.target.name)) readFields(); });
 })();
 
 /* ---- main card: drop zone, file status, preview card visibility, shortcuts ---- */

@@ -11,20 +11,25 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".flv", ".wmv", ".webm", ".m4v", ".gif"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".tiff", ".bmp"}
 
-# (value, label) pairs shown in the UI. Values are also the whitelist for rembg.
+# Tracks the subject across frames (SAM 2 + MatAnyone 2, needs PyTorch + an NVIDIA GPU).
+VIDEO_ENGINE = "sam2-matanyone2"
+
+# (value, label, help) shown in the UI; help is the plain-language "what is it, when to use it" line.
+# Every value except VIDEO_ENGINE is a per-frame rembg model.
 MODEL_CHOICES = [
-    ("birefnet-general-lite", "BiRefNet 轻量（推荐，发丝更细）"),
-    ("birefnet-general", "BiRefNet 通用（最精细，较慢）"),
-    ("birefnet-portrait", "BiRefNet 人像"),
-    ("bria-rmbg", "BRIA RMBG"),
-    ("isnet-general-use", "ISNet 通用"),
-    ("isnet-anime", "ISNet 二次元"),
-    ("u2net", "U2Net 通用（旧版）"),
-    ("u2net_human_seg", "U2Net 人像（旧版）"),
-    ("u2netp", "U2Net 极速（质量较低）"),
+    (VIDEO_ENGINE, "视频抠图（推荐）",
+     "先认准你要的主体，再整段跟着它抠：每一帧都是同一个人或物，不会突然缺手缺腿，边缘也不闪。"
+     "抠人效果最好，头发丝也能抠出来。需要 NVIDIA 显卡，第一次使用要下载约 1 GB 模型。"),
+    ("birefnet-general-lite", "精细单帧抠图",
+     "每一帧单独抠，适合单张图片、商品和物体照片。用在视频上，个别帧可能缺一块或认错主体，边缘可能闪。"
+     "有显卡时很快，没有显卡时每帧要几秒。"),
+    ("isnet-general-use", "快速单帧抠图",
+     "最快，没有显卡也能用（每帧约半秒）。背景干净、主体清楚时够用；背景复杂时边缘会粗糙。"),
+    ("isnet-anime", "动漫 / 插画",
+     "专门抠动漫、卡通和插画角色，线条和色块的边缘更干净。真人拍摄的画面不要用它。逐帧抠，视频里可能闪。"),
 ]
-MODEL_NAMES = {value for value, _ in MODEL_CHOICES}
-DEFAULT_MODEL = "birefnet-general-lite"
+MODEL_NAMES = {value for value, _label, _help in MODEL_CHOICES}
+REMBG_MODELS = MODEL_NAMES - {VIDEO_ENGINE}
 
 # output_mode -> (label, file extension)
 OUTPUT_MODES = {

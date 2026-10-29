@@ -1,0 +1,11 @@
+# Shared by requirements.txt (CPU) and requirements-gpu.txt (NVIDIA). Install only one of those two.
+Flask==3.0.0
+Werkzeug==3.0.1
+waitress==3.0.0
+Pillow==12.3.0
+numpy==2.5.4
+scipy==1.18.1
+opencv-python-headless==4.10.0.84
+# 2.0.57 and older silently ran U2Net when BiRefNet was asked for; keep this at a version that has BiRefNet.
+rembg==2.0.85
+imageio-ffmpeg==0.6.0

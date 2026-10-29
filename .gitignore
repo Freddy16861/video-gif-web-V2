@@ -9,3 +9,5 @@ logs/
 .pytest_cache/
 *.whl
 *.bak
+intro_video/
+.serena/

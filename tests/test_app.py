@@ -96,43 +96,30 @@ def test_download_blocks_path_traversal(client, services):
 
 
 @needs_ffmpeg
-def test_video_review_and_finalize_flow(client, services):
+def test_video_preview_and_finalize_flow(client, services):
     job_id = job_id_from(upload(client, "clip.gif", gif_bytes(4), fps="10", output_mode="gif"))
     assert client.get(f"/status/{job_id}/data").get_json()["status"] == "review"
     review = client.get(f"/review/{job_id}")
-    assert review.status_code == 200 and b'id="frames-grid"' in review.data and b'id="finalize-btn"' in review.data
+    assert review.status_code == 200 and b'id="player-canvas"' in review.data and b'id="finalize-btn"' in review.data
+    assert b'frames-grid' not in review.data
     status = client.get(f"/status/{job_id}")
     assert status.status_code == 200 and b'id="bar"' in status.data
     listing = client.get(f"/frames/{job_id}").get_json()
-    assert listing["frame_count"] == 4
-    first = listing["frames"][0]
-    assert client.get(first["image_url"]).status_code == 200
-    assert client.get(first["thumbnail_url"]).status_code == 200
+    assert listing["frame_count"] == 4 and len(listing["frames"]) == 4
+    assert client.get(listing["frames"][0]).status_code == 200
     assert client.get(f"/frames/{job_id}/media/..%2F..%2Fx.png").status_code == 404
-
-    assert client.delete(f"/frames/{job_id}/3").get_json()["frame"]["deleted"]
-    assert client.post(f"/frames/{job_id}/2/confirm", json={"confirmed": True}).get_json()["frame"]["confirmed"]
-    assert client.delete(f"/frames/{job_id}/99").status_code == 404
-
-    # a reprocess without background removal still rebuilds from the source frame
-    reprocessed = client.post(f"/frames/{job_id}/1/reprocess", json={"remove_bg": False, "threshold": "10"})
-    assert reprocessed.status_code == 200, reprocessed.data
-    assert client.post(f"/frames/{job_id}/1/reprocess", json={"feather": "abc"}).status_code == 400
-
-    # manual erase brush
-    mask = client.post(f"/frames/{job_id}/0/mask", json={"strokes": [{"points": [[5, 5]], "radius": 4}], "width": 64, "height": 48})
-    assert mask.status_code == 200
-
-    assert client.post(f"/frames/{job_id}/smooth", json={"strength": 0.5}).get_json()["ok"]
+    # the per-frame editing endpoints are gone
+    assert client.post(f"/frames/{job_id}/1/reprocess", json={}).status_code in (404, 405)
+    assert client.delete(f"/frames/{job_id}/3").status_code in (404, 405)
 
     for mode, ext in (("gif", ".gif"), ("webp", ".webp"), ("apng", ".png")):
         done = client.post(f"/frames/{job_id}/finalize", json={"output_mode": mode, "fps": 10, "filename": "my clip?"})
         body = done.get_json()
-        assert done.status_code == 200 and body["frame_count"] == 3 and body["filename"].endswith(ext), body
+        assert done.status_code == 200 and body["frame_count"] == 4 and body["filename"].endswith(ext), body
         file = client.get(body["download_url"])
         assert file.status_code == 200
         with Image.open(io.BytesIO(file.data)) as img:
-            assert img.n_frames == 3
+            assert img.n_frames == 4
     assert client.get(f"/status/{job_id}/data").get_json()["status"] == "completed"
 
 
@@ -213,3 +200,33 @@ def test_review_job_is_listed_with_review_link(client):
     job = client.get("/api/jobs").get_json()[0]
     assert job["id"] == job_id and job["status"] == "review" and job["review_url"] == f"/review/{job_id}"
     assert job["frame_count"] == 3 and job["file_type"] == "video"
+
+
+# ---------------------------------------------------------------- cancellation
+def test_cancel_api(client, services):
+    job_id = "c" * 32
+    services.store.create(job_id, new_task(), new_state(job_id))
+    assert client.post(f"/api/jobs/{job_id}/cancel").status_code == 200
+    task = client.get(f"/status/{job_id}/data").get_json()
+    assert task["status"] == "cancelled" and services.store.cancel_requested(job_id)
+    assert client.post(f"/api/jobs/{job_id}/cancel").status_code == 409  # already finished
+    assert client.post("/api/jobs/" + "0" * 32 + "/cancel").status_code == 404
+    assert client.delete(f"/api/jobs/{job_id}").status_code == 200  # a cancelled job can be removed
+
+
+def test_cancelled_job_stops_and_cleans_up(services):
+    from gifweb.options import parse_options
+    from gifweb.services.pipeline import run_job
+
+    job_id = "d" * 32
+    services.store.create(job_id, new_task(), new_state(job_id))
+    job_dir = services.settings.upload_dir / job_id
+    job_dir.mkdir(parents=True)
+    upload_path = job_dir / "upload.png"
+    make_frame((9, 9, 9)).save(upload_path)
+    options = parse_options({}, services.settings, 1, "image")
+    services.store.request_cancel(job_id)
+    run_job(services.store, services.settings, job_id, upload_path, options, "image")
+    task = services.store.task(job_id)
+    assert task["status"] == "cancelled" and not task["error"]
+    assert not job_dir.exists() and not services.store.cancel_requested(job_id)

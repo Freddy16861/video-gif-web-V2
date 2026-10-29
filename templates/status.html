@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}处理进度 · 动图工坊{% endblock %}
+{% block title %}处理进度 · Fredgif{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/status.css') }}">{% endblock %}
 {% block body_attrs %} data-job-id="{{ job_id }}" data-index-url="{{ url_for('pages.index') }}"{% endblock %}
 {% block content %}
@@ -16,7 +16,8 @@
   <div id="error" class="error-card" style="display:none" role="alert"></div>
   <div class="status-actions">
     <a id="download" class="primary-button wide" style="display:none" href="#"><span id="download-label">下载结果</span> <span>↓</span></a>
-    <a id="review-link" class="quiet-button" href="{{ url_for('pages.review_page', job_id=job_id) }}" style="display:none">返回逐帧检查</a>
+    <button id="cancel" type="button" class="quiet-button danger-text" style="display:none">取消任务</button>
+    <a id="review-link" class="quiet-button" href="{{ url_for('pages.review_page', job_id=job_id) }}" style="display:none">返回预览</a>
     <a class="quiet-button" href="{{ url_for('pages.index') }}">返回重新上传</a>
   </div>
 </section>

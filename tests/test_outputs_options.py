@@ -68,7 +68,8 @@ def test_parse_options_clamps_and_defaults():
     opts = parse_options({"fps": "999", "width": "5000", "threshold": "-4", "grow": "50",
                           "model": "../../evil", "output_mode": "exe", "smooth": "3"}, settings)
     assert opts.fps == 60 and opts.width == 1000 and opts.threshold == 0 and opts.grow == 10
-    assert opts.model == "birefnet-general-lite" and opts.output_mode == "gif" and opts.smooth == 1.0
+    from gifweb.services import device
+    assert opts.model == device.default_model() and opts.output_mode == "gif" and opts.smooth == 1.0
 
 
 def test_parse_options_rejects_garbage():
@@ -76,13 +77,13 @@ def test_parse_options_rejects_garbage():
         parse_options({"fps": "abc"}, Settings())
 
 
-def test_parse_options_image_forces_png_and_boxes_imply_watermark():
-    opts = parse_options({"output_mode": "webp", "watermark_boxes": "[[1,2,30,40],[1,2]]"}, Settings(), file_type="image")
-    assert opts.output_mode == "png" and opts.watermark_boxes == [[1, 2, 30, 40]] and opts.remove_watermark
+def test_parse_options_image_forces_png():
+    opts = parse_options({"output_mode": "webp"}, Settings(), file_type="image")
+    assert opts.output_mode == "png"
 
 
 def test_job_options_roundtrip():
-    opts = JobOptions(fps=7, watermark_boxes=[[1, 2, 3, 4]])
+    opts = JobOptions(fps=7, subject_points=[[1, 2, 1]])
     assert JobOptions.from_dict({**opts.to_dict(), "unknown": 1}) == opts
 
 
@@ -95,3 +96,46 @@ def test_presets_filter_fields_and_limit(tmp_path):
     with pytest.raises(ValueError):
         store.save("", {})
     assert store.delete("我的预设") and not store.delete("我的预设")
+
+
+def test_parse_options_clip_range_and_unknown_model_falls_back():
+    opts = parse_options({"start": "2.5", "duration": "-3", "model": "nope"}, Settings())
+    assert opts.start == 2.5 and opts.duration == 0.0
+    from gifweb.services import device
+    assert opts.model == device.default_model()
+
+
+def test_resize_never_upscales():
+    from gifweb.services.media import resize_to_width
+    image = Image.new("RGBA", (100, 50))
+    assert resize_to_width(image, 400).size == (100, 50)
+    assert resize_to_width(image, 40).size == (40, 20)
+
+
+def test_subject_points_are_parsed_and_shifted_by_the_crop():
+    opts = parse_options({"subject_points": "[[10, 20, 1], [5.6, 7, 0], [1, 2], [-3, 4, 1], \"x\"]",
+                          "component_bbox": "[1, 2, 30, 40]", "crop_left": "100", "crop_top": "50"}, Settings())
+    assert opts.subject_points == [[10, 20, 1], [6, 7, 0]]
+    assert opts.frame_points() == [[110, 70, 1], [106, 57, 0]]
+    assert opts.frame_bbox() == [101, 52, 130, 90]
+    assert parse_options({"subject_points": "not json"}, Settings()).subject_points == []
+
+
+def test_video_engine_falls_back_when_unavailable(monkeypatch):
+    from gifweb.config import VIDEO_ENGINE
+    from gifweb.services import background, device
+    monkeypatch.setattr(device, "_info", {"device": "cpu", "providers": device.CPU, "video_engine": False,
+                                          "default_model": device.CPU_DEFAULT_MODEL})
+    assert background.normalize_model(VIDEO_ENGINE) == device.CPU_DEFAULT_MODEL
+    assert VIDEO_ENGINE not in [value for value, _label, _help in device.model_choices()]
+    monkeypatch.setattr(device, "_info", {"device": "cuda", "providers": device.CUDA, "video_engine": True,
+                                          "default_model": VIDEO_ENGINE})
+    assert background.normalize_model(VIDEO_ENGINE) == VIDEO_ENGINE
+    assert background.rembg_model(VIDEO_ENGINE) == device.GPU_DEFAULT_MODEL
+
+
+def test_removed_models_fall_back_to_the_default():
+    from gifweb.services import device
+    for name in ("u2net", "u2net_human_seg", "u2netp", "birefnet-general"):
+        assert parse_options({"model": name}, Settings()).model == device.default_model()
+    assert parse_options({"model": "isnet-anime"}, Settings()).model == "isnet-anime"

@@ -13,12 +13,13 @@ from PIL import Image
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from ..options import parse_options
-from ..services import imaging
-from ..services.background import BackgroundModelError, remove_background
+from ..config import VIDEO_ENGINE
+from ..services import imaging, video_matting
+from ..services.background import BackgroundModelError, release_memory, remove_background
 from ..services.media import FFmpegError, extract_preview_frame, resize_to_width
 from ..services.pipeline import run_job
 from ..store import new_state, new_task
-from ..util import boxes_to_metadata, clamp, detect_file_type, safe_suffix, str_to_bool
+from ..util import clamp, detect_file_type, safe_suffix
 from . import svc
 
 log = logging.getLogger(__name__)
@@ -48,8 +49,6 @@ def index():
         options = parse_options(request.form, s.settings, _default_workers(), file_type)
     except ValueError as exc:
         return _index(str(exc), 400)
-    if options.watermark_boxes and not imaging.HAS_CV2:
-        return _index("当前环境缺少 OpenCV，暂时无法去水印", 400)
 
     job_id = uuid.uuid4().hex
     job_dir = s.settings.upload_dir / job_id
@@ -93,12 +92,6 @@ def preview():
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
 
-    remove_flag = str_to_bool(request.form.get("remove_watermark"))
-    boxes = options.watermark_boxes
-    auto_detect = str_to_bool(request.form.get("detect_watermark")) or (remove_flag and not boxes)
-    if (remove_flag or auto_detect) and not imaging.HAS_CV2:
-        return jsonify({"error": "去水印需要安装 OpenCV"}), 400
-
     token = uuid.uuid4().hex
     upload_path = s.settings.preview_dir / f"{token}{safe_suffix(file.filename)}"
     frame_path = s.settings.preview_dir / f"{token}.png"
@@ -108,31 +101,24 @@ def preview():
             with Image.open(upload_path) as img:
                 resize_to_width(img.convert("RGBA"), options.width).save(frame_path)
         else:
-            extract_preview_frame(upload_path, frame_path, options.width)
+            extract_preview_frame(upload_path, frame_path, options.width, options.start)
         with Image.open(frame_path) as img:
             image = img.convert("RGBA")
 
-        watermarks: list[dict] = []
-        if boxes:
-            watermarks = boxes_to_metadata(boxes)
-        elif auto_detect:
-            watermarks = imaging.detect_watermark_regions(image)
-        if remove_flag:
-            if boxes:
-                image = imaging.remove_watermark_boxes(image, boxes, options.watermark_radius)
-            else:
-                image, watermarks = imaging.apply_watermark_removal(image, options.watermark_radius)
-        if options.remove_bg:
+        if options.remove_bg and options.model == VIDEO_ENGINE:
+            prompt = video_matting.SubjectPrompt(points=options.frame_points(), box=options.frame_bbox())
+            image = video_matting.preview(image, prompt)
+        elif options.remove_bg:
             image = remove_background(image, options.model)
         image = imaging.apply_alpha_adjust(image, options.feather, options.grow)
-        image, watermarks = imaging.crop_to_margins(image, options.crop_margins, watermarks)
+        image = imaging.crop_to_margins(image, options.crop_margins)
 
         components = imaging.detect_components(image, options.threshold)
         encoded = base64.b64encode(imaging.image_to_png_bytes(image)).decode("ascii")
         return jsonify({"image": f"data:image/png;base64,{encoded}", "width": image.width,
-                        "height": image.height, "components": components, "watermarks": watermarks,
+                        "height": image.height, "components": components,
                         "file_type": file_type})
-    except (BackgroundModelError, FFmpegError) as exc:
+    except (BackgroundModelError, video_matting.VideoMattingError, FFmpegError) as exc:
         return jsonify({"error": str(exc)}), 500
     except Exception as exc:  # pylint: disable=broad-except
         log.exception("Preview failed")
@@ -140,6 +126,7 @@ def preview():
     finally:
         frame_path.unlink(missing_ok=True)
         upload_path.unlink(missing_ok=True)
+        release_memory()
 
 
 # ---------------------------------------------------------------- status / review / download
