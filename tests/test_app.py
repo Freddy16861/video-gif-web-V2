@@ -133,7 +133,11 @@ def test_frame_limit_is_enforced(client, services):
 def test_failed_job_reports_error(client):
     job_id = job_id_from(upload(client, "broken.mp4", b"not a video", fps="10"))
     task = client.get(f"/status/{job_id}/data").get_json()
-    assert task["status"] == "failed" and "无法读取" in task["error"] and "D:" not in task["error"]
+    assert task["status"] == "failed" and "Cannot read" in task["error"] and "D:" not in task["error"]
+    # the same stored error follows the language the page picked
+    client.set_cookie("gifweb-lang", "zh-CN")
+    zh = client.get(f"/status/{job_id}/data").get_json()
+    assert "无法读取" in zh["error"] and zh["message"] == "处理失败"
 
 
 # ---------------------------------------------------------------- persistence / maintenance

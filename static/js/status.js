@@ -1,8 +1,8 @@
 (function () {
   'use strict';
   const jobId = document.body.dataset.jobId;
-  const statusMap = { queued: '排队中', running: '处理中', review: '等待预览', finalizing: '生成文件中', completed: '已完成', failed: '处理失败', cancelled: '已取消' };
-  const downloadLabels = { '.zip': '下载 PNG 压缩包', '.png': '下载 PNG', '.webp': '下载 WebP', '.gif': '下载 GIF' };
+  const { t } = I18n;
+  const downloadLabels = { '.zip': 'status.download.zip', '.png': 'status.download.png', '.webp': 'status.download.webp', '.gif': 'status.download.gif' };
   const statusEl = document.getElementById('status');
   const messageEl = document.getElementById('message');
   const barEl = document.getElementById('bar');
@@ -12,16 +12,16 @@
   const headline = document.getElementById('headline');
   const percentEl = document.getElementById('percent');
   const hintEl = document.getElementById('hint');
-  const hints = { queued: '前面还有任务，马上轮到。', running: '处理完成后会自动进入下一步。', finalizing: '正在写出文件，请稍候。', review: '正在打开预览。', completed: '文件已生成，可以下载了。', failed: '出错了，可以返回重新上传。', cancelled: '任务已取消，显存和临时文件已释放。' };
   const downloadLabel = document.getElementById('download-label');
   const cancelBtn = document.getElementById('cancel');
   const CANCELLABLE = new Set(['queued', 'running']);
-  const headlines = { queued: '排队中。', running: '正在处理。', finalizing: '正在生成文件。', review: '处理完成。', completed: '已完成。', failed: '处理失败。', cancelled: '已取消。' };
+  const KNOWN = new Set(['queued', 'running', 'finalizing', 'review', 'completed', 'failed', 'cancelled']);
+  const phase = (status) => (KNOWN.has(status) ? status : 'running');
 
   function labelFor(url) {
     const name = (new URL(url, location.href).searchParams.get('filename') || '').toLowerCase();
     const ext = name.slice(name.lastIndexOf('.'));
-    return downloadLabels[ext] || '下载结果';
+    return t(downloadLabels[ext] || 'status.download.result');
   }
 
   function showError(text) {
@@ -33,16 +33,16 @@
     try {
       const res = await fetch(`/status/${jobId}/data`);
       if (res.status === 404) {
-        showError('任务不存在或已过期，请重新上传。');
+        showError(t('status.missing'));
         clearInterval(timer);
         return;
       }
-      if (!res.ok) throw new Error('无法获取任务状态');
+      if (!res.ok) throw new Error(t('status.fetch_failed'));
       const data = await res.json();
-      statusEl.textContent = statusMap[data.status] || data.status;
-      headline.textContent = headlines[data.status] || '正在处理。';
+      statusEl.textContent = I18n.tOr(`job.status.${data.status}`, data.status);
+      headline.textContent = t(`status.headline.${phase(data.status)}`);
       percentEl.textContent = `${data.progress || 0}%`;
-      hintEl.textContent = hints[data.status] || hints.running;
+      hintEl.textContent = t(`status.hint.${phase(data.status)}`);
       messageEl.textContent = data.message || '';
       barEl.style.width = `${data.progress || 0}%`;
       cancelBtn.style.display = CANCELLABLE.has(data.status) ? 'inline-flex' : 'none';
@@ -60,7 +60,7 @@
         clearInterval(timer);
       }
       if (data.status === 'failed') {
-        showError(data.error || '处理失败，请重试。');
+        showError(data.error || t('status.failed_retry'));
         clearInterval(timer);
       }
       if (data.status === 'cancelled') clearInterval(timer);
@@ -71,11 +71,11 @@
   }
 
   cancelBtn.addEventListener('click', async () => {
-    if (!window.confirm('取消这个任务？已处理的帧会被删除。')) return;
+    if (!window.confirm(t('status.confirm_cancel'))) return;
     cancelBtn.disabled = true;
     try {
       await GifWeb.postJson(`/api/jobs/${jobId}/cancel`, {});
-      messageEl.textContent = '正在取消…';
+      messageEl.textContent = t('status.cancelling');
     } catch (err) {
       GifWeb.toast(err.message, 'error');
     }
@@ -83,6 +83,12 @@
     poll();
   });
 
+  headline.textContent = t('status.headline.running');
+  hintEl.textContent = t('status.hint.running');
+  statusEl.textContent = t('job.status.queued');
+  messageEl.textContent = t('status.waiting');
   const timer = setInterval(poll, 1500);
+  // The progress line is translated by the server, so a switch polls again right away.
+  I18n.onLanguageChange(poll);
   poll();
 })();

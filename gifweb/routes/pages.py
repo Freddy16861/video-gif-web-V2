@@ -12,6 +12,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, send_f
 from PIL import Image
 from werkzeug.exceptions import RequestEntityTooLarge
 
+from ..i18n import msg, reason, tr
 from ..options import parse_options
 from ..config import VIDEO_ENGINE
 from ..services import imaging, video_matting
@@ -30,8 +31,8 @@ def _default_workers() -> int:
     return clamp(os.cpu_count() or 1, 1, 8)
 
 
-def _index(error: str | None = None, status: int = 200):
-    return render_template("index.html", error=error, default_workers=_default_workers()), status
+def _index(error=None, status: int = 200):
+    return render_template("index.html", error=tr(error), default_workers=_default_workers()), status
 
 
 @bp.route("/", methods=["GET", "POST"])
@@ -41,14 +42,14 @@ def index():
     s = svc()
     file = request.files.get("video")
     if not file or not file.filename:
-        return _index("请先选择文件", 400)
+        return _index(msg("err.no_file"), 400)
     file_type = detect_file_type(file.filename)
     if file_type == "unknown":
-        return _index("不支持的文件格式", 400)
+        return _index(msg("err.unsupported"), 400)
     try:
         options = parse_options(request.form, s.settings, _default_workers(), file_type)
     except ValueError as exc:
-        return _index(str(exc), 400)
+        return _index(reason(exc), 400)
 
     job_id = uuid.uuid4().hex
     job_dir = s.settings.upload_dir / job_id
@@ -68,8 +69,8 @@ def index():
 def too_large(_exc):
     limit = svc().settings.max_upload_mb
     if request.path == "/preview":
-        return jsonify({"error": f"文件超过 {limit} MB 上限"}), 413
-    return _index(f"文件超过 {limit} MB 上限", 413)
+        return jsonify({"error": tr(msg("err.too_large", limit=limit))}), 413
+    return _index(msg("err.too_large", limit=limit), 413)
 
 
 @bp.get("/healthz")
@@ -83,14 +84,14 @@ def preview():
     s = svc()
     file = request.files.get("video")
     if not file or not file.filename:
-        return jsonify({"error": "请先选择文件"}), 400
+        return jsonify({"error": tr(msg("err.no_file"))}), 400
     file_type = detect_file_type(file.filename)
     if file_type == "unknown":
-        return jsonify({"error": "不支持的文件格式"}), 400
+        return jsonify({"error": tr(msg("err.unsupported"))}), 400
     try:
         options = parse_options(request.form, s.settings, _default_workers(), file_type)
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": tr(reason(exc))}), 400
 
     token = uuid.uuid4().hex
     upload_path = s.settings.preview_dir / f"{token}{safe_suffix(file.filename)}"
@@ -119,10 +120,10 @@ def preview():
                         "height": image.height, "components": components,
                         "file_type": file_type})
     except (BackgroundModelError, video_matting.VideoMattingError, FFmpegError) as exc:
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": tr(reason(exc))}), 500
     except Exception as exc:  # pylint: disable=broad-except
         log.exception("Preview failed")
-        return jsonify({"error": f"预览失败：{exc}"}), 500
+        return jsonify({"error": tr(msg("err.preview_failed", reason=reason(exc)))}), 500
     finally:
         frame_path.unlink(missing_ok=True)
         upload_path.unlink(missing_ok=True)
@@ -141,8 +142,8 @@ def status_page(job_id: str):
 def status_data(job_id: str):
     task = svc().store.task(job_id)
     if task is None:
-        return jsonify({"error": "任务不存在或已过期"}), 404
-    return jsonify(task)
+        return jsonify({"error": tr(msg("err.job_missing"))}), 404
+    return jsonify({**task, "message": tr(task.get("message")), "error": tr(task.get("error"))})
 
 
 @bp.get("/review/<jobid:job_id>")
@@ -168,5 +169,5 @@ def download_file(job_id: str):
     requested = Path(request.args.get("filename") or state.get("last_output") or "").name
     target = (directory / requested).resolve() if requested else None
     if target is None or target.parent != directory or not target.is_file():
-        return _index("文件不存在或已过期", 404)
+        return _index(msg("err.file_missing"), 404)
     return send_from_directory(directory, target.name, as_attachment=True)

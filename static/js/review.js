@@ -15,6 +15,8 @@
   let position = 0;     // index into sequence()
   let playing = true;
   let timer = null;
+  let frameCount = null;  // null until /frames answers
+  const { t } = I18n;
 
   // Playback order follows the export: forward, then backwards when "auto reverse" is on.
   const sequence = () => {
@@ -54,7 +56,7 @@
   const setPlaying = (flag) => {
     playing = flag;
     playBtn.textContent = flag ? '❚❚' : '▶';
-    playBtn.setAttribute('aria-label', flag ? '暂停' : '播放');
+    playBtn.setAttribute('aria-label', t(flag ? 'review.pause' : 'review.play'));
     schedule();
   };
 
@@ -68,7 +70,7 @@
   const loadImage = (url) => new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('帧图片加载失败'));
+    image.onerror = () => reject(new Error(t('review.frame_load_failed')));
     image.src = url;
   });
 
@@ -81,7 +83,7 @@
     modeHelp.innerHTML = '';
     const name = document.createElement('b');
     name.textContent = option.textContent.trim();
-    modeHelp.append(name, option.dataset.use || '');
+    modeHelp.append(name, I18n.tOr(`mode.${option.value}.use`, option.dataset.use || ''));
   };
   form.output_mode.addEventListener('change', renderModeHelp);
 
@@ -98,24 +100,34 @@
       form.output_mode.disabled = true;
     }
     renderModeHelp();
-    if (data.source_name) document.getElementById('source-name').textContent = data.source_name;
-    document.getElementById('intro-meta').textContent =
-      `共 ${data.frame_count} 帧 · 约 ${(data.frame_count / fps()).toFixed(1)} 秒。透明部分显示为棋盘格。`;
+    if (data.source_name) {
+      document.getElementById('source-name').textContent = data.source_name;
+      document.getElementById('source-name').dataset.named = '1';
+    }
+    frameCount = data.frame_count;
+    renderMeta();
+  };
+
+  const renderMeta = () => {
+    document.getElementById('intro-meta').textContent = frameCount === null
+      ? t('review.loading_meta')
+      : t('review.meta', { frames: frameCount, seconds: (frameCount / fps()).toFixed(1) });
   };
 
   const load = async () => {
     try {
       const res = await fetch(`/frames/${jobId}`);
-      if (!res.ok) throw new Error(await GifWeb.errorMessage(res, '读取帧失败'));
+      if (!res.ok) throw new Error(await GifWeb.errorMessage(res, t('review.read_failed')));
       const data = await res.json();
       applyDefaults(data);
       frames = await Promise.all(data.frames.map(loadImage));
-      if (!frames.length) throw new Error('没有可预览的帧');
+      if (!frames.length) throw new Error(t('review.no_frames'));
       placeholder.hidden = true;
       draw();
       setPlaying(true);
     } catch (err) {
       placeholder.textContent = err.message;
+      placeholder.dataset.failed = '1';
       GifWeb.toast(err.message, 'error');
     }
   };
@@ -131,10 +143,10 @@
         auto_reverse: form.auto_reverse.checked,
         optimize: form.optimize.checked,
       });
-      GifWeb.toast('文件已生成，正在跳转到下载页', 'success');
+      GifWeb.toast(t('review.generated'), 'success');
       setTimeout(() => { window.location.href = `/status/${jobId}`; }, 900);
     } catch (err) {
-      GifWeb.toast(err.message || '生成文件失败', 'error');
+      GifWeb.toast(err.message || t('review.generate_failed'), 'error');
       finalizeBtn.disabled = false;
     }
   };
@@ -164,5 +176,17 @@
     window.location.href = document.body.dataset.indexUrl;
   });
 
+  const sourceName = document.getElementById('source-name');
+  sourceName.textContent = t('preview.label');
+  placeholder.textContent = t('review.loading_frames');
+  renderMeta();
+  setPlaying(playing);
+  I18n.onLanguageChange(() => {
+    renderMeta();
+    renderModeHelp();
+    setPlaying(playing);
+    if (!sourceName.dataset.named) sourceName.textContent = t('preview.label');
+    if (!frames.length && !placeholder.dataset.failed) placeholder.textContent = t('review.loading_frames');
+  });
   load();
 })();

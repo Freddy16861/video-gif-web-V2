@@ -8,6 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from PIL import Image
 
 from ..config import OUTPUT_MODES
+from ..i18n import msg
 from ..util import clamp
 from .imaging import to_rgba
 
@@ -25,7 +26,7 @@ def pingpong_sequence(items: list) -> list:
 
 def _load_rgba(frame_paths: list[Path]) -> list[Image.Image]:
     if not frame_paths:
-        raise OutputError("没有可导出的帧")
+        raise OutputError(msg("err.no_frames"))
     frames = []
     for path in frame_paths:
         with Image.open(path) as img:
@@ -102,7 +103,7 @@ def write_output(output_mode: str, frame_paths: list[Path], output_path: Path, *
     """Write `frame_paths` as `output_mode` to `output_path`."""
     frame_paths = list(frame_paths)
     if not frame_paths:
-        raise OutputError("没有可导出的帧")
+        raise OutputError(msg("err.no_frames"))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if output_mode == "gif":
         write_gif(frame_paths, output_path, fps, threshold, colors, pingpong, optimize)

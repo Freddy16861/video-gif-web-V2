@@ -9,6 +9,7 @@ from typing import Optional
 from PIL import Image
 
 from ..config import find_ffmpeg
+from ..i18n import msg
 
 log = logging.getLogger(__name__)
 
@@ -18,19 +19,19 @@ class FFmpegError(RuntimeError):
 
 
 _FRIENDLY_ERRORS = (
-    ("Invalid data found", "无法读取这个文件：文件可能已损坏，或不是受支持的视频 / 图片格式。"),
-    ("moov atom not found", "无法读取这个文件：视频没有完整保存（缺少文件头），请重新导出后再试。"),
-    ("No such file or directory", "找不到要处理的文件，请重新上传。"),
-    ("does not contain any stream", "文件里没有可用的视频画面。"),
+    ("Invalid data found", "err.ffmpeg_invalid"),
+    ("moov atom not found", "err.ffmpeg_moov"),
+    ("No such file or directory", "err.ffmpeg_missing_file"),
+    ("does not contain any stream", "err.ffmpeg_no_stream"),
 )
 
 
-def friendly_ffmpeg_message(output: str) -> str:
-    """Turn raw ffmpeg output into a short Chinese message (the raw log stays in app.log)."""
-    for needle, message in _FRIENDLY_ERRORS:
+def friendly_ffmpeg_message(output: str) -> dict:
+    """Turn raw ffmpeg output into a short user message (the raw log stays in app.log)."""
+    for needle, key in _FRIENDLY_ERRORS:
         if needle in output:
-            return message
-    return "视频处理失败，详细原因已记录在 logs/app.log。"
+            return msg(key)
+    return msg("err.ffmpeg_generic")
 
 
 def run_ffmpeg(cmd: list[str]) -> None:
@@ -64,7 +65,7 @@ def extract_frames(video_path: Path, frames_dir: Path, fps: Optional[int], width
     run_ffmpeg(cmd)
     frames = sorted(frames_dir.glob("frame_*.png"))
     if not frames:
-        raise FFmpegError("没有从视频中解出任何帧，请确认文件是否损坏")
+        raise FFmpegError(msg("err.ffmpeg_no_frames"))
     return frames
 
 

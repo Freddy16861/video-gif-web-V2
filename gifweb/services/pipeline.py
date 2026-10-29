@@ -8,6 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 from ..config import VIDEO_ENGINE, Settings
+from ..i18n import msg, reason, tr
 from ..options import JobOptions
 from ..store import JobStore, remove_job_files
 from ..util import utc_timestamp
@@ -62,7 +63,7 @@ def run_job(store: JobStore, settings: Settings, job_id: str, upload_path: Path,
         store.update_task(job_id, **kwargs)
 
     try:
-        update(status="running", progress=10, message="正在准备源帧")
+        update(status="running", progress=10, message=msg("job.preparing"))
         state = store.state(job_id)
         init_state(state, settings, job_id, options, file_type)
         dirs = {k: Path(state[k]) for k in ("job_dir", "source_dir", "processed_dir")}
@@ -82,11 +83,11 @@ def run_job(store: JobStore, settings: Settings, job_id: str, upload_path: Path,
 
         # The video engine is temporally consistent already; smoothing would only soften moving edges.
         if options.smooth > 0 and options.remove_bg and options.model != VIDEO_ENGINE:
-            update(progress=65, message="时序平滑中")
+            update(progress=65, message=msg("job.smoothing"))
             imaging.smooth_alpha_sequence(processed, options.smooth)
 
         if processed and any(options.crop_margins.values()):
-            update(progress=70, message="正在裁剪")
+            update(progress=70, message=msg("job.cropping"))
             _crop_all(processed, options)
 
         if options.legacy_flow:
@@ -98,17 +99,17 @@ def run_job(store: JobStore, settings: Settings, job_id: str, upload_path: Path,
             state.update(frames=records, frames_ready=True, reverse_appended=False,
                          review_url=f"/review/{job_id}", frame_count=len(records),
                          updated_at=utc_timestamp())
-        update(status="review", progress=100, message="已就绪，请预览", download_url=None,
+        update(status="review", progress=100, message=msg("job.ready"), download_url=None,
                review_url=state["review_url"])
     except JobCancelled:
         _cancelled(store, settings, job_id)
     except (BackgroundModelError, video_matting.VideoMattingError) as exc:
-        _fail(store, settings, job_id, str(exc))
+        _fail(store, settings, job_id, reason(exc))
     except FFmpegError as exc:
-        _fail(store, settings, job_id, str(exc))
+        _fail(store, settings, job_id, reason(exc))
     except Exception as exc:  # pylint: disable=broad-except
         log.exception("Job %s failed", job_id)
-        _fail(store, settings, job_id, f"处理失败：{exc}")
+        _fail(store, settings, job_id, msg("err.failed", reason=reason(exc)))
     finally:
         upload_path.unlink(missing_ok=True)
         store.clear_cancel(job_id)
@@ -120,26 +121,26 @@ def _cancelled(store: JobStore, settings: Settings, job_id: str) -> None:
     remove_job_files(job_id, settings.upload_dir, settings.output_dir)
     if store.exists(job_id):
         store.state(job_id)["frames_ready"] = False
-        store.update_task(job_id, status="cancelled", progress=0, message="已取消", error=None)
+        store.update_task(job_id, status="cancelled", progress=0, message=msg("job.cancelled"), error=None)
 
 
-def _fail(store: JobStore, settings: Settings, job_id: str, message: str) -> None:
-    log.error("Job %s failed: %s", job_id, message)
+def _fail(store: JobStore, settings: Settings, job_id: str, message) -> None:
+    log.error("Job %s failed: %s", job_id, tr(message, "en"))
     remove_job_files(job_id, settings.upload_dir, settings.output_dir)
     if store.exists(job_id):
         state = store.state(job_id)
         state["frames_ready"] = False
-        store.update_task(job_id, status="failed", progress=100, message="处理失败", error=message)
+        store.update_task(job_id, status="failed", progress=100, message=msg("job.failed"), error=message)
 
 
 def _matte(update, processed, options) -> None:
     if options.remove_bg and processed and options.model == VIDEO_ENGINE:
-        update(progress=35, message="正在加载视频抠图模型")
+        update(progress=35, message=msg("job.loading_video_model"))
         prompt = video_matting.SubjectPrompt(points=options.frame_points(), box=options.frame_bbox())
 
         def report(fraction: float) -> None:
-            stage = "追踪主体" if fraction <= 0.5 else "细化边缘"
-            update(progress=35 + int(30 * fraction), message=f"视频抠图：{stage} {int(fraction * 100)}%")
+            stage = "job.video_tracking" if fraction <= 0.5 else "job.video_refining"
+            update(progress=35 + int(30 * fraction), message=msg(stage, percent=int(fraction * 100)))
 
         video_matting.matte_frames(processed, prompt, report)
         if options.feather or options.grow:
@@ -153,13 +154,13 @@ def _matte(update, processed, options) -> None:
         def tick() -> None:
             nonlocal done
             done += 1
-            update(progress=35 + int(30 * done / total), message=f"抠图 {done}/{total}")
+            update(progress=35 + int(30 * done / total), message=msg("job.matting_progress", done=done, total=total))
 
-        update(progress=35, message="正在加载抠图模型并抠图")
+        update(progress=35, message=msg("job.loading_model"))
         remove_background_parallel(processed, options.model, options.feather, options.grow,
                                    options.workers, options.frame_bbox(), tick)
         return
-    update(progress=35, message="跳过抠图")
+    update(progress=35, message=msg("job.skip_matting"))
     if options.selected_bbox:
         for path in processed:
             with Image.open(path) as img:
@@ -176,7 +177,7 @@ def _crop_all(processed, options) -> None:
 def _finish_directly(store, settings, job_id, processed, options, file_type, update) -> None:
     """Legacy flow: skip the review step and write the output right away."""
     mode = "png" if file_type == "image" else options.output_mode
-    update(progress=85, message="正在导出")
+    update(progress=85, message=msg("job.exporting"))
     filename = f"{job_id}{extension_for(mode, len(processed))}"
     write_output(mode, processed, settings.output_dir / job_id / filename, fps=options.fps,
                  threshold=options.threshold, colors=options.colors, pingpong=options.pingpong,
@@ -184,5 +185,5 @@ def _finish_directly(store, settings, job_id, processed, options, file_type, upd
     shutil.rmtree(settings.upload_dir / job_id, ignore_errors=True)
     state = store.state(job_id)
     state.update(frames_ready=False, last_output=filename, updated_at=utc_timestamp())
-    update(status="completed", progress=100, message="完成，可以下载了",
+    update(status="completed", progress=100, message=msg("job.done"),
            download_url=f"/download/{job_id}?filename={filename}", review_url=None)

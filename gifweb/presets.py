@@ -8,6 +8,8 @@ import re
 from pathlib import Path
 from threading import Lock
 
+from .i18n import msg
+
 log = logging.getLogger(__name__)
 
 # Only these form fields may be stored, so a preset can never smuggle in arbitrary data.
@@ -45,7 +47,7 @@ class PresetStore:
     def save(self, name: str, values: dict) -> dict:
         name = (name or "").strip()
         if not NAME_RE.match(name):
-            raise ValueError("预设名称需为 1-40 个字符")
+            raise ValueError(msg("err.preset_name"))
         clean = {}
         for key, value in (values or {}).items():
             if key in ALLOWED_FIELDS and isinstance(value, (str, int, float, bool)):
@@ -53,7 +55,7 @@ class PresetStore:
         with self._lock:
             data = self._read()
             if name not in data and len(data) >= MAX_PRESETS:
-                raise ValueError(f"预设最多保存 {MAX_PRESETS} 个")
+                raise ValueError(msg("err.preset_limit", max=MAX_PRESETS))
             data[name] = clean
             self._write(data)
         return clean

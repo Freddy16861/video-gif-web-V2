@@ -21,7 +21,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (!response.ok) throw new Error(await errorMessage(response, `请求失败（${response.status}）`));
+    if (!response.ok) throw new Error(await errorMessage(response, I18n.t('err.request', { status: response.status })));
     return response.json().catch(() => ({}));
   }
 
@@ -55,17 +55,22 @@
   // ---- service status text ----
   const status = document.getElementById('health-pill');
   if (status) {
+    let online = true;
+    const render = () => {
+      status.className = online ? 'service-status online' : 'service-status';
+      status.textContent = I18n.t(online ? 'health.online' : 'health.offline');
+    };
     const check = async () => {
       try {
         const res = await fetch('/healthz', { cache: 'no-store' });
-        if (!res.ok) throw new Error();
-        status.className = 'service-status online';
-        status.textContent = '服务运行中';
+        online = res.ok;
       } catch (_) {
-        status.className = 'service-status';
-        status.textContent = '服务已断开';
+        online = false;
       }
+      render();
     };
+    render();
+    I18n.onLanguageChange(render);
     setInterval(check, 15000);
   }
 

@@ -1,57 +1,58 @@
 {% extends "base.html" %}
+{% block title_i18n %}data-i18n="title.review" data-i18n-vars='{"id": "{{ job_id[:8] }}"}'{% endblock %}
 {% block title %}预览 · {{ job_id[:8] }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/review.css') }}">{% endblock %}
 {% block body_attrs %} data-job-id="{{ job_id }}" data-index-url="{{ url_for('pages.index') }}"{% endblock %}
-{% block settings_button %}<button type="button" id="settingsButton" class="quiet-button" aria-expanded="false" aria-controls="settingsPanel">偏好设置</button>{% endblock %}
+{% block settings_button %}<button type="button" id="settingsButton" class="quiet-button" aria-expanded="false" aria-controls="settingsPanel" data-i18n="settings.open">偏好设置</button>{% endblock %}
 {% block content %}
-<nav class="back-nav" aria-label="返回"><button type="button" id="back-home" class="text-button">← 返回首页</button></nav>
+<nav class="back-nav" aria-label="返回" data-i18n-aria="nav.back"><button type="button" id="back-home" class="text-button" data-i18n="nav.back_home">← 返回首页</button></nav>
 <section class="intro compact">
   <span class="eyebrow">PREVIEW</span>
-  <h1>看一遍动画，<br>没问题就导出。</h1>
-  <p id="intro-meta">正在读取帧…</p>
+  <h1><span data-i18n="review.title1">看一遍动画，</span><br><span data-i18n="review.title2">没问题就导出。</span></h1>
+  <p id="intro-meta"></p>
 </section>
 
 <div class="workspace">
   <form id="finalize-form" class="composer card" onsubmit="return false">
-    <div class="composer-top"><span id="source-name">预览</span><span class="shortcut">空格 播放 / 暂停 · ← → 逐帧</span></div>
+    <div class="composer-top"><span id="source-name"></span><span class="shortcut" data-i18n="review.shortcut">空格 播放 / 暂停 · ← → 逐帧</span></div>
 
     <div class="player checker" id="player" data-bg="checker">
-      <canvas id="player-canvas" aria-label="抠图结果动画"></canvas>
-      <div class="player-placeholder" id="player-placeholder">正在加载帧…</div>
+      <canvas id="player-canvas" aria-label="抠图结果动画" data-i18n-aria="review.canvas"></canvas>
+      <div class="player-placeholder" id="player-placeholder"></div>
     </div>
     <div class="player-controls">
       <button type="button" class="icon-button" id="play-btn" aria-label="暂停">❚❚</button>
-      <input type="range" id="scrubber" min="0" max="0" value="0" aria-label="帧位置">
+      <input type="range" id="scrubber" min="0" max="0" value="0" aria-label="帧位置" data-i18n-aria="review.scrubber">
       <span class="frame-counter" id="frame-counter">0 / 0</span>
-      <fieldset class="bg-switch chips"><legend class="sr-only">预览背景</legend>
-        <button type="button" data-bg="checker" class="active">棋盘</button>
-        <button type="button" data-bg="dark">深色</button>
-        <button type="button" data-bg="light">浅色</button>
+      <fieldset class="bg-switch chips"><legend class="sr-only" data-i18n="review.bg">预览背景</legend>
+        <button type="button" data-bg="checker" class="active" data-i18n="review.bg.checker">棋盘</button>
+        <button type="button" data-bg="dark" data-i18n="review.bg.dark">深色</button>
+        <button type="button" data-bg="light" data-i18n="review.bg.light">浅色</button>
       </fieldset>
     </div>
 
     <div class="download-options finalize-options">
-      <label class="quality-label">输出格式
+      <label class="quality-label"><span data-i18n="review.format">输出格式</span>
         <select name="output_mode">
-          {% for value, (label, _ext) in output_modes.items() %}<option value="{{ value }}" data-use="{{ output_mode_uses[value] }}">{{ label }}</option>{% endfor %}
+          {% for value, (label, _ext) in output_modes.items() %}<option value="{{ value }}" data-use="{{ output_mode_uses[value] }}" data-i18n="mode.{{ value }}">{{ label }}</option>{% endfor %}
         </select>
       </label>
-      <label class="quality-label">帧率 (FPS) <input type="number" name="fps" min="1" max="60" value="12" class="narrow"></label>
+      <label class="quality-label"><span data-i18n="set.fps">帧率 (FPS)</span> <input type="number" name="fps" min="1" max="60" value="12" class="narrow"></label>
     </div>
     <p class="model-help" id="mode-help" aria-live="polite"></p>
-    <button type="button" class="primary-button wide" id="finalize-btn">生成最终文件 <span>→</span></button>
-    <p class="small-note">抠得不对？返回首页，在预览图上点一下要保留的主体（Shift+点击 排除区域）再转换。</p>
+    <button type="button" class="primary-button wide" id="finalize-btn"><span data-i18n="review.finalize">生成最终文件</span> <span>→</span></button>
+    <p class="small-note" data-i18n="review.retry_note">抠得不对？返回首页，在预览图上点一下要保留的主体（Shift+点击 排除区域）再转换。</p>
   </form>
 
   <aside id="settingsPanel" class="settings-panel card" hidden>
-    <div class="section-heading"><h2>按你的习惯处理</h2><button type="button" id="closeSettings" class="icon-button" aria-label="关闭偏好设置">×</button></div>
-    <p class="setting-group">合成</p>
-    <label class="setting-row"><span>透明阈值<small>最终导出使用，0–255</small></span><input type="number" name="threshold" form="finalize-form" min="0" max="255" value="128"></label>
-    <label class="setting-row"><span>GIF 颜色数量<small>16–255，仅 GIF 生效</small></span><input type="number" name="colors" form="finalize-form" min="16" max="255" value="255"></label>
-    <label class="setting-row"><span>自动补充倒序帧<small>正播后再倒播</small></span><input type="checkbox" name="auto_reverse" form="finalize-form"></label>
-    <label class="setting-row"><span>GIF 优化压缩<small>体积更小，耗时更久</small></span><input type="checkbox" name="optimize" form="finalize-form"></label>
+    <div class="section-heading"><h2 data-i18n="settings.title">按你的习惯处理</h2><button type="button" id="closeSettings" class="icon-button" aria-label="关闭偏好设置" data-i18n-aria="settings.close">×</button></div>
+    <p class="setting-group" data-i18n="review.group.compose">合成</p>
+    <label class="setting-row"><span><span data-i18n="set.threshold">透明阈值</span><small data-i18n="review.threshold.hint">最终导出使用，0–255</small></span><input type="number" name="threshold" form="finalize-form" min="0" max="255" value="128"></label>
+    <label class="setting-row"><span><span data-i18n="set.colors">GIF 颜色数量</span><small data-i18n="set.colors.hint">16–255，仅 GIF 生效</small></span><input type="number" name="colors" form="finalize-form" min="16" max="255" value="255"></label>
+    <label class="setting-row"><span><span data-i18n="review.reverse">自动补充倒序帧</span><small data-i18n="review.reverse.hint">正播后再倒播</small></span><input type="checkbox" name="auto_reverse" form="finalize-form"></label>
+    <label class="setting-row"><span><span data-i18n="set.optimize">GIF 优化压缩</span><small data-i18n="set.optimize.hint">体积更小，耗时更久</small></span><input type="checkbox" name="optimize" form="finalize-form"></label>
   </aside>
 </div>
 {% endblock %}
-{% block footer %}<span>Fredgif</span><span>预览按当前帧率播放；勾选倒序帧后也会按往返播放。</span>{% endblock %}
+{% block footer %}<span>Fredgif</span><span data-i18n="review.footer">预览按当前帧率播放；勾选倒序帧后也会按往返播放。</span>{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/review.js') }}"></script>{% endblock %}

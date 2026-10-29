@@ -13,6 +13,7 @@ from typing import Callable, Optional
 from PIL import Image
 
 from ..config import MODEL_NAMES, REMBG_MODELS, VIDEO_ENGINE
+from ..i18n import msg, reason
 from ..util import clamp
 from . import device
 from .imaging import apply_alpha_adjust, apply_component_bbox, to_rgba
@@ -65,13 +66,13 @@ def get_session(model_name: str):
                 # Older rembg versions silently fell back to U2Net for names they did not know;
                 # never quietly run a different model than the one that was asked for.
                 if session.name() != model_name:
-                    raise RuntimeError(f"当前安装的 rembg 不支持 {model_name}（实际加载了 {session.name()}），请升级 rembg")
+                    raise RuntimeError(msg("err.rembg_mismatch", model=model_name, loaded=session.name()))
                 if providers[0] == "CUDAExecutionProvider":
                     session.inner_session = _ShrinkingSession(session.inner_session)
             except Exception as exc:  # pylint: disable=broad-except
                 log.exception("Failed to load model %s", model_name)
                 raise BackgroundModelError(
-                    f"抠图模型 {model_name} 加载失败（首次使用需要联网下载）：{exc}"
+                    msg("err.model_load", model=model_name, reason=reason(exc))
                 ) from exc
         _SESSIONS[model_name] = session  # re-insert = most recently used
         while len(_SESSIONS) > MAX_CACHED_SESSIONS:

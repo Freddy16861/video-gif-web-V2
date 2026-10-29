@@ -28,10 +28,21 @@
       let dragState = null;
       let pointerDown = null;  // where the current press started, to tell a click from a drag
       let subjectPoints = [];  // [[x, y, label]] on the preview image; label 1 keep, 0 remove
+      let previewMsgValue = '';  // string or thunk, re-rendered on a language switch
+      let previewBusy = false;
+      const { t } = I18n;
+
+      const setPreviewMsg = (value) => {
+        previewMsgValue = value;
+        previewMsg.textContent = I18n.text(value);
+      };
+      const renderPreviewBtn = () => {
+        previewBtn.textContent = t(previewBusy ? 'preview.busy' : 'preview.refresh');
+      };
 
       window.onerror = (message, source, lineno, colno, error) => {
         if (previewMsg) {
-          previewMsg.textContent = `脚本错误: ${message}`;
+          setPreviewMsg(() => t('preview.script_error', { message }));
         }
         return false;
       };
@@ -68,10 +79,10 @@
         const keep = subjectPoints.filter((p) => p[2] === 1).length;
         const drop = subjectPoints.length - keep;
         pointsHint.textContent = subjectPoints.length
-          ? `已点选 ${keep} 处主体${drop ? `、排除 ${drop} 处` : ''}`
-          : videoMode() ? '点一下要保留的主体；Shift+点击 或 右键 排除区域。不点则自动识别。'
-            : !form.remove_bg.checked ? '勾选“去除背景”后，可在预览上点选主体。'
-              : '选择“视频抠图”模型后，可在预览上点选主体。';
+          ? (drop ? t('points.picked_excluded', { keep, drop }) : t('points.picked', { keep }))
+          : videoMode() ? t('points.hint_video')
+            : !form.remove_bg.checked ? t('points.hint_remove_bg')
+              : t('points.hint_model');
       };
 
       const clearPoints = (refresh = false) => {
@@ -327,7 +338,7 @@
 
         const data = buildFormData();
         if (!data) {
-          previewMsg.textContent = '请先选择文件才能预览';
+          setPreviewMsg(() => t('preview.need_file'));
           previewPlaceholder.style.display = 'flex';
           previewImg.src = '';
           drawOverlay(true);
@@ -339,8 +350,9 @@
         lastSignature = signature;
 
         previewBtn.disabled = true;
-        previewBtn.textContent = '生成中...';
-        previewMsg.textContent = '正在准备预览...';
+        previewBusy = true;
+        renderPreviewBtn();
+        setPreviewMsg(() => t('preview.preparing'));
         previewPlaceholder.style.display = 'flex';
         previewImg.src = '';
         components = [];
@@ -350,7 +362,7 @@
         try {
           const res = await fetch('/preview', { method: 'POST', body: data });
           const json = await res.json();
-          if (!res.ok || json.error) throw new Error(json.error || '预览失败');
+          if (!res.ok || json.error) throw new Error(json.error || t('preview.failed'));
 
           components = json.components || [];
           imageSize = { width: json.width, height: json.height };
@@ -363,20 +375,21 @@
           };
           previewImg.src = json.image;
 
-          const componentMsg = videoMode()
-            ? (subjectPoints.length ? '已按点选的主体预览第一帧。' : '已自动识别主体；不对的话在图上点一下要保留的主体。')
-            : (components.length ? '检测到主体，可点击下方按钮仅保留该区域。' : '未检测到明显主体，可调整阈值或模型后重试。');
-          previewMsg.textContent = componentMsg;
+          const msgKey = videoMode()
+            ? (subjectPoints.length ? 'preview.points_used' : 'preview.auto_subject')
+            : (components.length ? 'preview.found_subject' : 'preview.no_subject');
+          setPreviewMsg(() => t(msgKey));
         } catch (err) {
           previewImg.src = '';
-          previewMsg.textContent = err.message;
+          setPreviewMsg(err.message);
           previewPlaceholder.style.display = 'flex';
           components = [];
           renderComponentList();
           lastSignature = '';
         } finally {
           previewBtn.disabled = false;
-          previewBtn.textContent = '刷新预览 ↻';
+          previewBusy = false;
+          renderPreviewBtn();
         }
       };
 
@@ -389,7 +402,7 @@ function renderComponentList() {
         components.forEach((comp, index) => {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.textContent = `主体 ${index + 1}`;
+          btn.textContent = t('subject.item', { n: index + 1 });
           btn.className = comp.id === selectedComponentId ? 'active' : '';
           btn.addEventListener('click', () => selectComponent(comp));
           componentListEl.appendChild(btn);
@@ -402,7 +415,8 @@ function renderComponentList() {
         componentInput.value = JSON.stringify(comp.bbox);
         renderComponentList();
         drawOverlay();
-        previewMsg.textContent = `已选择主体 ${comp.id}，将仅保留该区域。`;
+        const { id } = comp;
+        setPreviewMsg(() => t('subject.selected', { id }));
       };
 
       const clearComponent = () => {
@@ -410,7 +424,7 @@ function renderComponentList() {
         componentInput.value = '';
         renderComponentList();
         drawOverlay();
-        previewMsg.textContent = '已清除主体选区。';
+        setPreviewMsg(() => t('subject.cleared'));
       };
 
       const themeColor = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -545,7 +559,7 @@ function renderComponentList() {
         modelHelp.innerHTML = '';
         const name = document.createElement('b');
         name.textContent = option.textContent.trim();
-        modelHelp.append(name, option.dataset.help || '');
+        modelHelp.append(name, I18n.tOr(`model.${option.value}.help`, option.dataset.help || ''));
       };
       form.model.addEventListener('change', renderModelHelp);
       renderModelHelp();
@@ -559,10 +573,20 @@ function renderComponentList() {
         modeHelp.innerHTML = '';
         const name = document.createElement('b');
         name.textContent = radio.closest('label').textContent.trim();
-        modeHelp.append(name, radio.dataset.use || '');
+        modeHelp.append(name, I18n.tOr(`mode.${radio.value}.use`, radio.dataset.use || ''));
       };
       form.querySelectorAll('input[name="output_mode"]').forEach((radio) => radio.addEventListener('change', renderModeHelp));
       renderModeHelp();
+      renderPreviewBtn();
+
+      I18n.onLanguageChange(() => {
+        renderPoints();
+        renderPreviewBtn();
+        renderComponentList();
+        setPreviewMsg(previewMsgValue);
+        renderModelHelp();
+        renderModeHelp();
+      });
 
 /* ---- parameter presets (stored server-side in data/presets.json) ---- */
 (() => {
@@ -602,7 +626,8 @@ function renderComponentList() {
   };
 
   const renderPresets = (selected) => {
-    select.innerHTML = '<option value="">参数预设</option>';
+    select.replaceChildren(new Option(t('preset.group'), ''));
+    select.options[0].dataset.i18n = 'preset.group';
     Object.keys(presets).sort().forEach((name) => {
       const option = document.createElement('option');
       option.value = name;
@@ -624,32 +649,33 @@ function renderComponentList() {
 
   loadBtn.addEventListener('click', () => {
     const values = presets[select.value];
-    if (!values) { previewMsg.textContent = '请先选择一个预设'; return; }
+    if (!values) { setPreviewMsg(() => t('preset.pick_first')); return; }
     applyValues(values);
-    previewMsg.textContent = `已载入预设「${select.value}」`;
+    const name = select.value;
+    setPreviewMsg(() => t('preset.loaded', { name }));
   });
 
   saveBtn.addEventListener('click', async () => {
-    const name = window.prompt('预设名称', select.value || '');
+    const name = window.prompt(t('preset.name_prompt'), select.value || '');
     if (!name || !name.trim()) return;
     try {
       const result = await GifWeb.postJson('/api/presets', { name: name.trim(), values: collectValues() });
       await refresh(result.name);
-      previewMsg.textContent = `预设「${result.name}」已保存`;
+      setPreviewMsg(() => t('preset.saved', { name: result.name }));
     } catch (err) {
-      previewMsg.textContent = err.message;
+      setPreviewMsg(err.message);
     }
   });
 
   deleteBtn.addEventListener('click', async () => {
     const name = select.value;
-    if (!name || !window.confirm(`删除预设「${name}」？`)) return;
+    if (!name || !window.confirm(t('preset.confirm_delete', { name }))) return;
     try {
       await GifWeb.postJson(`/api/presets?name=${encodeURIComponent(name)}`, undefined, 'DELETE');
       await refresh();
-      previewMsg.textContent = `预设「${name}」已删除`;
+      setPreviewMsg(() => t('preset.deleted', { name }));
     } catch (err) {
-      previewMsg.textContent = err.message;
+      setPreviewMsg(err.message);
     }
   });
 
@@ -672,7 +698,6 @@ function renderComponentList() {
   const input = form.elements['video'];
   const maxFrames = Number(trim.dataset.maxFrames) || 0;
   const MIN_LEN = 0.1;
-  const idleNote = note.textContent;
   let total = 0;
   let objectUrl = null;
 
@@ -681,6 +706,10 @@ function renderComponentList() {
     return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`;
   };
   const values = () => [Number(startRange.value), Number(endRange.value)];
+
+  const renderPlayBtn = () => {
+    playBtn.textContent = t(video.paused ? 'trim.play' : 'trim.stop');
+  };
 
   const render = () => {
     if (!total) return;
@@ -694,9 +723,9 @@ function renderComponentList() {
     const fps = Number(form.fps.value) || 12;
     const frames = Math.round((e - s) * fps);
     const over = maxFrames && frames > maxFrames;
-    readout.textContent = `${fmt(s)} – ${fmt(e)} · 共 ${(e - s).toFixed(1)} 秒 · 约 ${frames} 帧`;
+    readout.textContent = t('trim.readout', { from: fmt(s), to: fmt(e), seconds: (e - s).toFixed(1), frames });
     readout.classList.toggle('is-warn', Boolean(over));
-    note.textContent = over ? `超过 ${maxFrames} 帧上限，只会取前 ${(maxFrames / fps).toFixed(1)} 秒` : idleNote;
+    note.textContent = over ? t('trim.over', { max: maxFrames, seconds: (maxFrames / fps).toFixed(1) }) : t('trim.note');
   };
 
   // start/duration fields -> timeline (panel edits, presets, a new video)
@@ -720,7 +749,7 @@ function renderComponentList() {
 
   const seek = (t) => {
     video.pause();
-    playBtn.textContent = '播放片段';
+    renderPlayBtn();
     if (Number.isFinite(t)) video.currentTime = t;
   };
 
@@ -751,7 +780,7 @@ function renderComponentList() {
     if (!video.paused) { seek(Number(startRange.value)); return; }
     const [s, e] = values();
     if (video.currentTime < s || video.currentTime >= e - 0.05) video.currentTime = s;
-    video.play().then(() => { playBtn.textContent = '停止'; }).catch(() => {});
+    video.play().then(renderPlayBtn).catch(() => {});
   });
   video.addEventListener('timeupdate', () => {
     if (!video.paused && video.currentTime >= Number(endRange.value)) seek(Number(startRange.value));
@@ -786,6 +815,9 @@ function renderComponentList() {
 
   form.addEventListener('input', (e) => { if (['start', 'duration', 'fps'].includes(e.target.name)) readFields(); });
   form.addEventListener('change', (e) => { if (['start', 'duration', 'fps'].includes(e.target.name)) readFields(); });
+  note.textContent = t('trim.note');
+  renderPlayBtn();
+  I18n.onLanguageChange(() => { renderPlayBtn(); if (total) render(); else note.textContent = t('trim.note'); });
 })();
 
 /* ---- main card: drop zone, file status, preview card visibility, shortcuts ---- */
@@ -796,16 +828,13 @@ function renderComponentList() {
   const inputCount = document.getElementById('input-count');
   const resultCard = document.getElementById('resultCard');
   const input = form.elements['video'];
-  const idleTitle = title.textContent;
-  const idleStatus = fileStatus.textContent;
-  const idleCount = inputCount.textContent;
 
   const sync = () => {
     const file = input.files && input.files[0];
     zone.classList.toggle('has-file', Boolean(file));
-    title.textContent = file ? file.name : idleTitle;
-    fileStatus.textContent = file ? (file.type.startsWith('image/') && file.type !== 'image/gif' ? '已选择图片' : '已选择视频') : idleStatus;
-    inputCount.textContent = file ? (file.size < 1048576 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1048576).toFixed(file.size > 10485760 ? 0 : 1)} MB`) : idleCount;
+    title.textContent = file ? file.name : t('home.drop');
+    fileStatus.textContent = t(file ? (file.type.startsWith('image/') && file.type !== 'image/gif' ? 'home.image_selected' : 'home.video_selected') : 'home.choose');
+    inputCount.textContent = file ? (file.size < 1048576 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1048576).toFixed(file.size > 10485760 ? 0 : 1)} MB`) : t('home.supported');
     resultCard.hidden = !file;
   };
   input.addEventListener('change', sync);
@@ -823,5 +852,6 @@ function renderComponentList() {
     }
   });
   new MutationObserver(() => drawOverlay()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  I18n.onLanguageChange(sync);
   sync();
 })();

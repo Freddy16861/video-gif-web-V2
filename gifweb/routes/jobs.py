@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify
 
+from ..i18n import msg, tr
 from ..store import ACTIVE_STATUSES, remove_job_files
 from . import svc
 
@@ -19,8 +20,8 @@ def _summary(job_id: str, task: dict, state: dict) -> dict:
         "id": job_id,
         "status": task.get("status"),
         "progress": task.get("progress", 0),
-        "message": task.get("message", ""),
-        "error": task.get("error"),
+        "message": tr(task.get("message", "")),
+        "error": tr(task.get("error")),
         "download_url": task.get("download_url"),
         "review_url": state.get("review_url") if reviewable else None,
         "source_name": state.get("source_name") or job_id[:8],
@@ -54,9 +55,9 @@ def delete_job(job_id: str):
     store = svc().store
     task = store.task(job_id)
     if task is None:
-        return jsonify({"error": "任务不存在或已过期"}), 404
+        return jsonify({"error": tr(msg("err.job_missing"))}), 404
     if task.get("status") in ACTIVE_STATUSES:
-        return jsonify({"error": "任务仍在处理，暂时不能删除"}), 409
+        return jsonify({"error": tr(msg("err.job_busy"))}), 409
     _remove(job_id)
     return jsonify({"ok": True})
 
@@ -67,14 +68,14 @@ def cancel_job(job_id: str):
     store = svc().store
     task = store.task(job_id)
     if task is None:
-        return jsonify({"error": "任务不存在或已过期"}), 404
+        return jsonify({"error": tr(msg("err.job_missing"))}), 404
     if task.get("status") not in CANCELLABLE_STATUSES:
-        return jsonify({"error": "任务已结束或正在写出文件，无法取消"}), 409
+        return jsonify({"error": tr(msg("err.not_cancellable"))}), 409
     store.request_cancel(job_id)
     if task.get("status") == "queued":  # the worker will see the flag as soon as it picks the job up
-        store.update_task(job_id, status="cancelled", progress=0, message="已取消")
+        store.update_task(job_id, status="cancelled", progress=0, message=msg("job.cancelled"))
     else:
-        store.update_task(job_id, message="正在取消…")
+        store.update_task(job_id, message=msg("job.cancelling"))
     return jsonify({"ok": True})
 
 

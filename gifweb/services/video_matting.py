@@ -18,6 +18,7 @@ import numpy as np
 from PIL import Image
 
 from ..config import BASE_DIR, VIDEO_ENGINE
+from ..i18n import msg
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +76,7 @@ def _models():
     with _MODEL_LOCK:
         if not _MODELS:
             if not available():
-                raise VideoMattingError("视频抠图需要 NVIDIA 显卡和 PyTorch（见 README 安装步骤）")
+                raise VideoMattingError(msg("err.video_needs_gpu"))
             try:
                 from sam2.build_sam import build_sam2_video_predictor_hf
                 from matanyone2 import MatAnyone2
@@ -86,7 +87,7 @@ def _models():
             except Exception as exc:  # pylint: disable=broad-except
                 _MODELS.clear()
                 log.exception("Failed to load video matting models")
-                raise VideoMattingError(f"视频抠图模型加载失败（首次使用需要联网下载约 1 GB）：{exc}") from exc
+                raise VideoMattingError(msg("err.video_model_load", reason=str(exc))) from exc
         return _MODELS["sam2"], _MODELS["matanyone"]
 
 
@@ -258,7 +259,7 @@ def matte_frames(frame_paths: list[Path], prompt: SubjectPrompt,
         try:
             first_mask = auto if auto is not None else _first_mask(frames[0], prompt, sam2)
             if not first_mask.any():
-                raise VideoMattingError("第一帧没有找到主体，请在预览里点一下要保留的主体")
+                raise VideoMattingError(msg("err.video_no_subject"))
             masks = _track(sam2, frames, first_mask, tick)
             alphas = _matte(network, frames, masks[0], tick)
         finally:

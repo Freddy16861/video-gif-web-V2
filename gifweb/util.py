@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from .config import IMAGE_EXTS, VIDEO_EXTS
+from .i18n import msg
 
 JOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
@@ -35,7 +36,7 @@ def parse_non_negative_int(value: Optional[str]) -> int:
     try:
         number = int(text)
     except ValueError as exc:
-        raise ValueError(f"无效的整数：{value}") from exc
+        raise ValueError(msg("err.invalid_int", value=value)) from exc
     return max(number, 0)
 
 

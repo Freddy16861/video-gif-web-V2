@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from ..config import OUTPUT_MODES
+from ..i18n import msg
 from ..util import clamp, utc_timestamp
 from .outputs import extension_for, write_output
 
@@ -12,7 +13,7 @@ from .outputs import extension_for, write_output
 class FrameError(Exception):
     """A user-facing error with an HTTP status."""
 
-    def __init__(self, message: str, status: int = 400):
+    def __init__(self, message, status: int = 400):
         super().__init__(message)
         self.message = message
         self.status = status
@@ -21,15 +22,15 @@ class FrameError(Exception):
 def _dir(state: dict, key: str) -> Path:
     value = state.get(key)
     if not value:
-        raise FrameError(f"任务缺少目录：{key}", 500)
+        raise FrameError(msg("err.job_dir_missing", key=key), 500)
     return Path(value)
 
 
-def _coerce(value, cast, label: str, lower=None, upper=None):
+def _coerce(value, cast, label, lower=None, upper=None):
     try:
         number = cast(value)
     except (TypeError, ValueError):
-        raise FrameError(f"{label}无效") from None
+        raise FrameError(msg("err.invalid_value", label=label)) from None
     return clamp(number, lower, upper) if lower is not None else number
 
 
@@ -37,16 +38,16 @@ def finalize(state: dict, job_id: str, payload: dict, output_dir: Path) -> dict:
     """Write the final file for the kept frames. Returns {filename, ...} for the response."""
     frames = [f for f in state.get("frames", []) if not f.get("deleted")]
     if not frames:
-        raise FrameError("没有可导出的帧")
+        raise FrameError(msg("err.no_frames"))
     proc_dir = _dir(state, "processed_dir")
     frame_paths = [proc_dir / f["filename"] for f in frames if (proc_dir / f["filename"]).exists()]
     if not frame_paths:
-        raise FrameError("帧文件丢失", 500)
+        raise FrameError(msg("err.frame_files_missing"), 500)
 
     gif = dict(state.get("gif_settings", {}))
     fps = _coerce(payload.get("fps", gif.get("fps", 12)), int, "FPS", 1, 60)
-    threshold = _coerce(payload.get("threshold", gif.get("threshold", 128)), int, "透明阈值", 0, 255)
-    colors = _coerce(payload.get("colors", gif.get("colors", 255)), int, "颜色数", 16, 255)
+    threshold = _coerce(payload.get("threshold", gif.get("threshold", 128)), int, msg("label.threshold"), 0, 255)
+    colors = _coerce(payload.get("colors", gif.get("colors", 255)), int, msg("label.colors"), 16, 255)
     optimize = payload.get("optimize")
     optimize = bool(gif.get("optimize", False)) if optimize is None else bool(optimize)
     reverse = payload.get("auto_reverse", payload.get("pingpong"))

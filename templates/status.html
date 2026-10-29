@@ -1,24 +1,25 @@
 {% extends "base.html" %}
+{% block title_i18n %}data-i18n="title.status"{% endblock %}
 {% block title %}处理进度 · Fredgif{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/status.css') }}">{% endblock %}
 {% block body_attrs %} data-job-id="{{ job_id }}" data-index-url="{{ url_for('pages.index') }}"{% endblock %}
 {% block content %}
-<nav class="back-nav" aria-label="返回"><a class="text-button" href="{{ url_for('pages.index') }}">← 返回首页</a></nav>
+<nav class="back-nav" aria-label="返回" data-i18n-aria="nav.back"><a class="text-button" href="{{ url_for('pages.index') }}" data-i18n="nav.back_home">← 返回首页</a></nav>
 <section class="intro compact">
   <span class="eyebrow">TASK PROGRESS</span>
-  <h1 id="headline">正在处理。</h1>
-  <p>任务 <code>{{ job_id[:8] }}</code> · <span id="hint">处理完成后会自动进入下一步。</span></p>
+  <h1 id="headline"></h1>
+  <p><span data-i18n="status.job">任务</span> <code>{{ job_id[:8] }}</code> · <span id="hint"></span></p>
 </section>
 <section class="status-card card">
-  <div class="composer-top"><span id="status">排队中</span><span class="shortcut" id="percent">0%</span></div>
+  <div class="composer-top"><span id="status"></span><span class="shortcut" id="percent">0%</span></div>
   <div class="progress-track big" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="progress-fill" id="bar" style="width:0%"></div></div>
-  <p class="step" id="message">等待开始</p>
+  <p class="step" id="message"></p>
   <div id="error" class="error-card" style="display:none" role="alert"></div>
   <div class="status-actions">
-    <a id="download" class="primary-button wide" style="display:none" href="#"><span id="download-label">下载结果</span> <span>↓</span></a>
-    <button id="cancel" type="button" class="quiet-button danger-text" style="display:none">取消任务</button>
-    <a id="review-link" class="quiet-button" href="{{ url_for('pages.review_page', job_id=job_id) }}" style="display:none">返回预览</a>
-    <a class="quiet-button" href="{{ url_for('pages.index') }}">返回重新上传</a>
+    <a id="download" class="primary-button wide" style="display:none" href="#"><span id="download-label"></span> <span>↓</span></a>
+    <button id="cancel" type="button" class="quiet-button danger-text" style="display:none" data-i18n="status.cancel">取消任务</button>
+    <a id="review-link" class="quiet-button" href="{{ url_for('pages.review_page', job_id=job_id) }}" style="display:none" data-i18n="status.back_review">返回预览</a>
+    <a class="quiet-button" href="{{ url_for('pages.index') }}" data-i18n="status.reupload">返回重新上传</a>
   </div>
 </section>
 {% endblock %}

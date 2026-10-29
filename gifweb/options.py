@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass, field, fields
 from typing import Mapping, Optional
 
 from .config import OUTPUT_MODES, Settings
+from .i18n import msg
 from .services.background import normalize_model
 from .util import clamp, parse_bbox, parse_non_negative_int, parse_points, str_to_bool
 
@@ -72,7 +73,7 @@ def _int(form: Mapping, name: str, default: int) -> int:
     try:
         return int(float(str(raw).strip()))
     except ValueError as exc:
-        raise ValueError(f"参数 {name} 不是有效数字") from exc
+        raise ValueError(msg("err.invalid_number", name=name)) from exc
 
 
 def _float(form: Mapping, name: str, default: float) -> float:
@@ -82,7 +83,7 @@ def _float(form: Mapping, name: str, default: float) -> float:
     try:
         return float(str(raw).strip())
     except ValueError as exc:
-        raise ValueError(f"参数 {name} 不是有效数字") from exc
+        raise ValueError(msg("err.invalid_number", name=name)) from exc
 
 
 def parse_options(form: Mapping, settings: Settings, default_workers: int = 2,

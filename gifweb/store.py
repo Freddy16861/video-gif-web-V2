@@ -11,6 +11,7 @@ from threading import RLock
 from typing import Optional
 
 from .util import JOB_ID_RE, utc_timestamp
+from .i18n import msg
 
 log = logging.getLogger(__name__)
 
@@ -107,8 +108,8 @@ class JobStore:
                 log.warning("Skipping unreadable job file %s", path)
                 continue
             if task.get("status") in ACTIVE_STATUSES:
-                task.update(status="failed", progress=100, message="服务重启，任务已中断",
-                            error="服务在处理过程中重启，请重新上传。")
+                task.update(status="failed", progress=100, message=msg("job.interrupted"),
+                            error=msg("err.restarted"))
             with self._guard:
                 self._tasks[job_id] = task
                 self._states[job_id] = state
@@ -149,7 +150,7 @@ def new_state(job_id: str) -> dict:
 
 
 def new_task() -> dict:
-    return {"status": "queued", "progress": 0, "message": "排队中", "download_url": None,
+    return {"status": "queued", "progress": 0, "message": msg("job.queued"), "download_url": None,
             "error": None, "review_url": None}
 
 

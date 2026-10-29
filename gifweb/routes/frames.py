@@ -6,6 +6,7 @@ from pathlib import Path
 
 from flask import Blueprint, abort, jsonify, request, send_from_directory, url_for
 
+from ..i18n import msg, tr
 from ..services import frame_ops
 from ..services.frame_ops import FrameError
 from . import svc
@@ -16,16 +17,16 @@ bp = Blueprint("frames", __name__)
 
 @bp.errorhandler(FrameError)
 def frame_error(exc: FrameError):
-    return jsonify({"error": exc.message}), exc.status
+    return jsonify({"error": tr(exc.message)}), exc.status
 
 
 def _state(job_id: str, *, need_ready: bool = True) -> dict:
     try:
         state = svc().store.state(job_id)
     except KeyError:
-        raise FrameError("任务不存在或已过期", 404) from None
+        raise FrameError(msg("err.job_missing"), 404) from None
     if need_ready and not state.get("frames_ready"):
-        raise FrameError("帧尚未准备好", 409)
+        raise FrameError(msg("err.frames_not_ready"), 409)
     return state
 
 
@@ -60,13 +61,13 @@ def finalize(job_id: str):
     state = _state(job_id)
     payload = request.get_json(silent=True) or {}
     with s.store.lock(job_id):
-        s.store.update_task(job_id, status="finalizing", progress=90, message="正在生成最终文件", download_url=None)
+        s.store.update_task(job_id, status="finalizing", progress=90, message=msg("job.finalizing"), download_url=None)
         try:
             result = frame_ops.finalize(state, job_id, payload, s.settings.output_dir)
         except Exception:
-            s.store.update_task(job_id, status="review", message="生成失败，请重试")
+            s.store.update_task(job_id, status="review", message=msg("job.finalize_failed"))
             raise
-        s.store.update_task(job_id, status="completed", progress=100, message="已生成，可以下载了",
+        s.store.update_task(job_id, status="completed", progress=100, message=msg("job.generated"),
                             download_url=result["download_url"], review_url=state.get("review_url"))
         s.store.save(job_id)
     return jsonify(result)

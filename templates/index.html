@@ -1,147 +1,147 @@
 {% extends "base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/index.css') }}">{% endblock %}
 {% block body_attrs %} data-video-engine="{{ video_engine }}"{% endblock %}
-{% block settings_button %}<button type="button" id="settingsButton" class="quiet-button" aria-expanded="false" aria-controls="settingsPanel">偏好设置</button>{% endblock %}
+{% block settings_button %}<button type="button" id="settingsButton" class="quiet-button" aria-expanded="false" aria-controls="settingsPanel" data-i18n="settings.open">偏好设置</button>{% endblock %}
 {% set short_modes = {'gif': 'GIF', 'webp': 'WebP', 'apng': 'APNG', 'png': 'PNG 序列'} %}
 {% block content %}
 <section class="intro">
   <span class="eyebrow">MAKE IT TRANSPARENT</span>
-  <h1>把视频，<br>做成透明动图。</h1>
-  <p>选择视频、GIF 或图片，点一下要保留的主体，抠掉背景，预览后导出。</p>
+  <h1><span data-i18n="home.title1">把视频，</span><br><span data-i18n="home.title2">做成透明动图。</span></h1>
+  <p data-i18n="home.lead">选择视频、GIF 或图片，点一下要保留的主体，抠掉背景，预览后导出。</p>
 </section>
 
 {% if error %}
   <div class="error-card" role="alert"><span>{{ error }}</span></div>
 {% endif %}
 
-<form id="main-form" class="workspace" method="post" enctype="multipart/form-data" aria-label="转换工作区">
+<form id="main-form" class="workspace" method="post" enctype="multipart/form-data" aria-label="转换工作区" data-i18n-aria="home.workspace">
   <div class="composer card">
-    <div class="composer-top"><span id="file-status">选择或拖入文件</span><span class="shortcut">Ctrl / ⌘ + Enter 开始转换</span></div>
+    <div class="composer-top"><span id="file-status">选择或拖入文件</span><span class="shortcut" data-i18n="home.shortcut">Ctrl / ⌘ + Enter 开始转换</span></div>
     <label class="dropzone" id="dropzone">
-      <input type="file" name="video" accept="video/*,image/*" required aria-label="选择视频、GIF 或图片">
+      <input type="file" name="video" accept="video/*,image/*" required aria-label="选择视频、GIF 或图片" data-i18n-aria="home.file_aria">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
       <span class="dz-title" id="dz-title">拖入文件，或点击选择</span>
-      <span class="dz-sub">视频 / GIF / 图片 · 最大 {{ max_upload_mb }} MB</span>
+      <span class="dz-sub" data-i18n="home.drop_sub" data-i18n-vars='{"mb": {{ max_upload_mb }}}'>视频 / GIF / 图片 · 最大 {{ max_upload_mb }} MB</span>
     </label>
-    <div class="input-tools"><span id="input-count">支持 MP4、MOV、WebM、GIF、PNG、JPG 等</span><div><button type="button" id="btn-clear" class="text-button">清除文件</button><button type="button" id="preview-btn" class="text-button">刷新预览 ↻</button></div></div>
+    <div class="input-tools"><span id="input-count">支持 MP4、MOV、WebM、GIF、PNG、JPG 等</span><div><button type="button" id="btn-clear" class="text-button" data-i18n="home.clear_file">清除文件</button><button type="button" id="preview-btn" class="text-button">刷新预览 ↻</button></div></div>
     <div class="download-options">
-      <fieldset class="mode-switch"><legend class="sr-only">导出类型</legend>
+      <fieldset class="mode-switch"><legend class="sr-only" data-i18n="home.output_type">导出类型</legend>
         {% for value, (label, _ext) in output_modes.items() %}
-          <label title="{{ label }}"><input type="radio" name="output_mode" value="{{ value }}" data-use="{{ output_mode_uses[value] }}"{% if value == 'gif' %} checked{% endif %}><span>{{ short_modes[value] }}</span></label>
+          <label title="{{ label }}" data-i18n-title="mode.{{ value }}"><input type="radio" name="output_mode" value="{{ value }}" data-use="{{ output_mode_uses[value] }}"{% if value == 'gif' %} checked{% endif %}><span data-i18n="mode.{{ value }}.short">{{ short_modes[value] }}</span></label>
         {% endfor %}
       </fieldset>
       <div class="option-side">
-        <label class="quality-label"><input type="checkbox" name="remove_bg"> 去除背景</label>
-        <select name="model" aria-label="抠图模型" title="抠图模型">
+        <label class="quality-label"><input type="checkbox" name="remove_bg"> <span data-i18n="home.remove_bg">去除背景</span></label>
+        <select name="model" aria-label="抠图模型" title="抠图模型" data-i18n-aria="home.model" data-i18n-title="home.model">
           {% for value, label, help in model_choices %}
-            <option value="{{ value }}" data-help="{{ help }}"{% if value == default_model %} selected{% endif %}>{{ label }}</option>
+            <option value="{{ value }}" data-help="{{ help }}" data-i18n="model.{{ value }}"{% if value == default_model %} selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
       </div>
     </div>
     <p class="model-help" id="mode-help" aria-live="polite"></p>
     <p class="model-help" id="model-help" aria-live="polite"></p>
-    <button type="submit" class="primary-button wide" id="btn-submit">开始转换 <span>→</span></button>
-    <p class="small-note">{% if device == 'cuda' %}已启用显卡加速抠图。{% else %}未检测到可用显卡，抠图在 CPU 上运行，“视频抠图”不可用。{% endif %}图片会自动导出 PNG。更多参数在右上角的“偏好设置”里。</p>
+    <button type="submit" class="primary-button wide" id="btn-submit"><span data-i18n="home.submit">开始转换</span> <span>→</span></button>
+    <p class="small-note">{% if device == 'cuda' %}<span data-i18n="home.gpu_on">已启用显卡加速抠图。</span>{% else %}<span data-i18n="home.gpu_off">未检测到可用显卡，抠图在 CPU 上运行，“视频抠图”不可用。</span>{% endif %}<span data-i18n="home.more_note">图片会自动导出 PNG。更多参数在右上角的“偏好设置”里。</span></p>
   </div>
 
   <aside id="settingsPanel" class="settings-panel card" hidden>
-    <div class="section-heading"><h2>按你的习惯处理</h2><button type="button" id="closeSettings" class="icon-button" aria-label="关闭偏好设置">×</button></div>
+    <div class="section-heading"><h2 data-i18n="settings.title">按你的习惯处理</h2><button type="button" id="closeSettings" class="icon-button" aria-label="关闭偏好设置" data-i18n-aria="settings.close">×</button></div>
 
-    <p class="setting-group">参数预设</p>
+    <p class="setting-group" data-i18n="preset.group">参数预设</p>
     <div class="setting-block">
       <div class="preset-bar">
-        <select id="preset-select" aria-label="参数预设"><option value="">参数预设</option></select>
-        <button type="button" class="quiet-button" id="preset-load">载入</button>
-        <button type="button" class="quiet-button" id="preset-save">保存</button>
-        <button type="button" class="text-button danger-text" id="preset-delete">删除</button>
+        <select id="preset-select" aria-label="参数预设" data-i18n-aria="preset.group"><option value="" data-i18n="preset.group">参数预设</option></select>
+        <button type="button" class="quiet-button" id="preset-load" data-i18n="preset.load">载入</button>
+        <button type="button" class="quiet-button" id="preset-save" data-i18n="preset.save">保存</button>
+        <button type="button" class="text-button danger-text" id="preset-delete" data-i18n="preset.delete">删除</button>
       </div>
-      <p class="small-note">把当前这一组参数存成预设，下次一键载入。</p>
+      <p class="small-note" data-i18n="preset.note">把当前这一组参数存成预设，下次一键载入。</p>
     </div>
 
-    <p class="setting-group">输出</p>
-    <label class="setting-row"><span>帧率 (FPS)<small>视频抽帧和导出的帧率</small></span><input type="number" name="fps" value="12" min="1" max="60"></label>
-    <label class="setting-row"><span>输出宽度<small>只缩小不放大；留空保持原始宽度</small></span><input type="number" name="width" value="" placeholder="原始" min="16"></label>
-    <label class="setting-row"><span>开始时间 (秒)<small>从视频的第几秒开始</small></span><input type="number" name="start" value="0" min="0" step="0.1"></label>
-    <label class="setting-row"><span>截取时长 (秒)<small>0 表示一直到结尾</small></span><input type="number" name="duration" value="0" min="0" step="0.1"></label>
-    <label class="setting-row"><span>往返循环<small>正播后再倒播，循环更自然</small></span><input type="checkbox" name="pingpong"></label>
+    <p class="setting-group" data-i18n="set.group.output">输出</p>
+    <label class="setting-row"><span><span data-i18n="set.fps">帧率 (FPS)</span><small data-i18n="set.fps.hint">视频抽帧和导出的帧率</small></span><input type="number" name="fps" value="12" min="1" max="60"></label>
+    <label class="setting-row"><span><span data-i18n="set.width">输出宽度</span><small data-i18n="set.width.hint">只缩小不放大；留空保持原始宽度</small></span><input type="number" name="width" value="" placeholder="原始" data-i18n-placeholder="set.width.placeholder" min="16"></label>
+    <label class="setting-row"><span><span data-i18n="set.start">开始时间 (秒)</span><small data-i18n="set.start.hint">从视频的第几秒开始</small></span><input type="number" name="start" value="0" min="0" step="0.1"></label>
+    <label class="setting-row"><span><span data-i18n="set.duration">截取时长 (秒)</span><small data-i18n="set.duration.hint">0 表示一直到结尾</small></span><input type="number" name="duration" value="0" min="0" step="0.1"></label>
+    <label class="setting-row"><span><span data-i18n="set.pingpong">往返循环</span><small data-i18n="set.pingpong.hint">正播后再倒播，循环更自然</small></span><input type="checkbox" name="pingpong"></label>
 
-    <p class="setting-group">抠图</p>
-    <label class="setting-row"><span>透明阈值<small>0–255，低于它的像素变透明</small></span><input type="number" name="threshold" value="128" min="0" max="255"></label>
-    <label class="setting-row"><span>羽化半径<small>让边缘更柔和</small></span><input type="number" name="feather" value="0" min="0" max="10" step="0.1"></label>
-    <label class="setting-row"><span>扩张 / 收缩 (px)<small>正数向外扩，负数向内缩</small></span><input type="number" name="grow" value="0" min="-10" max="10"></label>
-    <label class="setting-row"><span>时序平滑<small>0–1，减少边缘闪烁，只影响静止区域</small></span><input type="number" name="smooth" value="0.5" min="0" max="1" step="0.1"></label>
-    <label class="setting-row"><span>抠图线程数</span><input type="number" name="workers" value="{{ default_workers }}" min="1" max="{{ default_workers * 2 }}"></label>
+    <p class="setting-group" data-i18n="set.group.matting">抠图</p>
+    <label class="setting-row"><span><span data-i18n="set.threshold">透明阈值</span><small data-i18n="set.threshold.hint">0–255，低于它的像素变透明</small></span><input type="number" name="threshold" value="128" min="0" max="255"></label>
+    <label class="setting-row"><span><span data-i18n="set.feather">羽化半径</span><small data-i18n="set.feather.hint">让边缘更柔和</small></span><input type="number" name="feather" value="0" min="0" max="10" step="0.1"></label>
+    <label class="setting-row"><span><span data-i18n="set.grow">扩张 / 收缩 (px)</span><small data-i18n="set.grow.hint">正数向外扩，负数向内缩</small></span><input type="number" name="grow" value="0" min="-10" max="10"></label>
+    <label class="setting-row"><span><span data-i18n="set.smooth">时序平滑</span><small data-i18n="set.smooth.hint">0–1，减少边缘闪烁，只影响静止区域</small></span><input type="number" name="smooth" value="0.5" min="0" max="1" step="0.1"></label>
+    <label class="setting-row"><span data-i18n="set.workers">抠图线程数</span><input type="number" name="workers" value="{{ default_workers }}" min="1" max="{{ default_workers * 2 }}"></label>
 
-    <p class="setting-group">裁剪</p>
+    <p class="setting-group" data-i18n="set.group.crop">裁剪</p>
     <div class="setting-block">
-      <span>四边裁剪 (px)<small class="field-note">输入边距，或直接在预览里拖动边框。</small></span>
+      <span><span data-i18n="set.crop">四边裁剪 (px)</span><small class="field-note" data-i18n="set.crop.hint">输入边距，或直接在预览里拖动边框。</small></span>
       <div class="grid-2">
-        <label>左侧<input type="number" name="crop_left" value="0" min="0"></label>
-        <label>右侧<input type="number" name="crop_right" value="0" min="0"></label>
-        <label>顶部<input type="number" name="crop_top" value="0" min="0"></label>
-        <label>底部<input type="number" name="crop_bottom" value="0" min="0"></label>
+        <label><span data-i18n="set.crop.left">左侧</span><input type="number" name="crop_left" value="0" min="0"></label>
+        <label><span data-i18n="set.crop.right">右侧</span><input type="number" name="crop_right" value="0" min="0"></label>
+        <label><span data-i18n="set.crop.top">顶部</span><input type="number" name="crop_top" value="0" min="0"></label>
+        <label><span data-i18n="set.crop.bottom">底部</span><input type="number" name="crop_bottom" value="0" min="0"></label>
       </div>
     </div>
 
-    <p class="setting-group">更多</p>
-    <label class="setting-row"><span>GIF 颜色数量<small>16–255，仅 GIF 生效</small></span><input type="number" name="colors" value="255" min="16" max="255"></label>
-    <label class="setting-row"><span>GIF 优化压缩<small>体积更小，耗时更久</small></span><input type="checkbox" name="optimize"></label>
-    <label class="setting-row"><span>跳过预览<small>处理完直接合成并下载</small></span><input type="checkbox" name="legacy_flow"></label>
-    <p class="small-note">偏好不会自动保存；常用组合请存成预设。</p>
+    <p class="setting-group" data-i18n="set.group.more">更多</p>
+    <label class="setting-row"><span><span data-i18n="set.colors">GIF 颜色数量</span><small data-i18n="set.colors.hint">16–255，仅 GIF 生效</small></span><input type="number" name="colors" value="255" min="16" max="255"></label>
+    <label class="setting-row"><span><span data-i18n="set.optimize">GIF 优化压缩</span><small data-i18n="set.optimize.hint">体积更小，耗时更久</small></span><input type="checkbox" name="optimize"></label>
+    <label class="setting-row"><span><span data-i18n="set.legacy">跳过预览</span><small data-i18n="set.legacy.hint">处理完直接合成并下载</small></span><input type="checkbox" name="legacy_flow"></label>
+    <p class="small-note" data-i18n="set.note">偏好不会自动保存；常用组合请存成预设。</p>
   </aside>
 
   <input type="hidden" name="component_bbox" id="component_bbox">
   <input type="hidden" name="subject_points" id="subject_points">
 </form>
 
-<section id="resultCard" class="result-card card" hidden aria-label="预览">
-  <div class="result-meta"><span>预览</span><span id="preview-size"></span><span class="field-note">修改参数后约 0.6 秒自动刷新</span></div>
+<section id="resultCard" class="result-card card" hidden aria-label="预览" data-i18n-aria="preview.label">
+  <div class="result-meta"><span data-i18n="preview.label">预览</span><span id="preview-size"></span><span class="field-note" data-i18n="preview.auto">修改参数后约 0.6 秒自动刷新</span></div>
   <div class="preview-box checker" id="preview-box">
-    <img id="preview-image" alt="预览图" />
+    <img id="preview-image" alt="预览图" data-i18n-alt="preview.alt" />
     <canvas id="preview-overlay"></canvas>
-    <div class="preview-placeholder" id="preview-placeholder"><strong>正在准备预览…</strong><span>点一下要保留的主体，拖动边框可以裁剪。</span></div>
+    <div class="preview-placeholder" id="preview-placeholder"><strong data-i18n="preview.preparing">正在准备预览…</strong><span data-i18n="preview.placeholder_hint">点一下要保留的主体，拖动边框可以裁剪。</span></div>
   </div>
   <div class="trim" id="trim" data-max-frames="{{ max_frames }}" hidden>
     <div class="trim-head">
-      <span class="tool-label">截取片段</span>
+      <span class="tool-label" data-i18n="trim.label">截取片段</span>
       <span class="trim-readout" id="trim-readout"></span>
       <button type="button" class="text-button" id="trim-play">播放片段</button>
-      <button type="button" class="text-button" id="trim-reset">用全部</button>
+      <button type="button" class="text-button" id="trim-reset" data-i18n="trim.reset">用全部</button>
     </div>
     <div class="trim-body">
-      <video id="trim-video" muted playsinline preload="auto" aria-label="片段画面"></video>
+      <video id="trim-video" muted playsinline preload="auto" aria-label="片段画面" data-i18n-aria="trim.video"></video>
       <div class="trim-controls">
         <div class="trim-track" id="trim-track">
           <div class="trim-fill" id="trim-fill"></div>
-          <input type="range" id="trim-start" min="0" step="0.1" value="0" aria-label="起点">
-          <input type="range" id="trim-end" min="0" step="0.1" value="0" aria-label="终点">
+          <input type="range" id="trim-start" min="0" step="0.1" value="0" aria-label="起点" data-i18n-aria="trim.start">
+          <input type="range" id="trim-end" min="0" step="0.1" value="0" aria-label="终点" data-i18n-aria="trim.end">
         </div>
-        <div class="trim-times"><span id="trim-start-label">0:00.0</span><span class="field-note" id="trim-note">拖动两端选择要做成动图的片段</span><span id="trim-end-label">0:00.0</span></div>
+        <div class="trim-times"><span id="trim-start-label">0:00.0</span><span class="field-note" id="trim-note"></span><span id="trim-end-label">0:00.0</span></div>
       </div>
     </div>
   </div>
   <div class="preview-tools">
     <div class="tool-row">
-      <span class="tool-label">点选主体</span>
+      <span class="tool-label" data-i18n="points.label">点选主体</span>
       <span class="field-note" id="points-hint"></span>
-      <button type="button" class="text-button" id="clear-points" style="display:none">清除点选</button>
+      <button type="button" class="text-button" id="clear-points" style="display:none" data-i18n="points.clear">清除点选</button>
     </div>
     <div class="tool-row" id="subject-row">
-      <span class="tool-label">保留主体</span>
+      <span class="tool-label" data-i18n="subject.label">保留主体</span>
       <div class="component-list chips" id="component-list"></div>
-      <button type="button" class="text-button" id="clear-component" style="display:none">清除选区</button>
+      <button type="button" class="text-button" id="clear-component" style="display:none" data-i18n="subject.clear">清除选区</button>
     </div>
     <p class="preview-msg" id="preview-msg" role="status"></p>
   </div>
 </section>
 
-<section class="queue-section" aria-label="最近任务">
-  <div class="section-heading"><h2>最近任务 <span id="queueCount" class="count">0</span></h2><button type="button" id="clearFinished" class="text-button">清除已结束</button></div>
-  <div id="queueEmpty" class="empty-state"><span class="empty-icon">↓</span><div><strong>准备好，就开始转换。</strong><p>处理进度、预览和下载都会出现在这里。</p></div></div>
+<section class="queue-section" aria-label="最近任务" data-i18n-aria="queue.title">
+  <div class="section-heading"><h2><span data-i18n="queue.title">最近任务</span> <span id="queueCount" class="count">0</span></h2><button type="button" id="clearFinished" class="text-button" data-i18n="queue.clear">清除已结束</button></div>
+  <div id="queueEmpty" class="empty-state"><span class="empty-icon">↓</span><div><strong data-i18n="queue.empty_title">准备好，就开始转换。</strong><p data-i18n="queue.empty_body">处理进度、预览和下载都会出现在这里。</p></div></div>
   <div id="queueList" aria-live="polite" aria-relevant="additions"></div>
 </section>
 
-<section class="formats"><span>支持格式</span><div>MP4 <i>·</i> MOV <i>·</i> WebM <i>·</i> MKV <i>·</i> GIF <i>·</i> PNG <i>·</i> JPG <i>·</i> WebP</div></section>
+<section class="formats"><span data-i18n="home.formats">支持格式</span><div>MP4 <i>·</i> MOV <i>·</i> WebM <i>·</i> MKV <i>·</i> GIF <i>·</i> PNG <i>·</i> JPG <i>·</i> WebP</div></section>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/index.js') }}"></script><script src="{{ url_for('static', filename='js/jobs.js') }}"></script>{% endblock %}
