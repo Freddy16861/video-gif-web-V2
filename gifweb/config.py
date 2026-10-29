@@ -34,9 +34,16 @@ REMBG_MODELS = MODEL_NAMES - {VIDEO_ENGINE}
 # output_mode -> (label, file extension)
 OUTPUT_MODES = {
     "gif": ("GIF 动图（兼容性最好）", ".gif"),
-    "webp": ("WebP 动图（半透明、体积小）", ".webp"),
-    "apng": ("APNG 动图（半透明、无损）", ".png"),
+    "webp": ("WebP 动图（透明背景、边缘平滑、体积小）", ".webp"),
+    "apng": ("APNG 动图（透明背景、边缘平滑、无损）", ".png"),
     "png": ("PNG 序列（ZIP）", ".zip"),
+}
+# output_mode -> where the file can be used, shown under the format picker
+OUTPUT_MODE_USES = {
+    "gif": "PPT、微信 / QQ 表情、网页和大多数剪辑软件都能直接播放。背景透明，但每个像素只能全透明或不透明，边缘会有锯齿。",
+    "webp": "适合网页和聊天发送，体积最小、边缘平滑。PPT 和大多数剪辑软件不能播放它的动画。",
+    "apng": "适合网页和浏览器，无损、边缘平滑。PPT 和剪辑软件通常只显示第一帧，不会动。",
+    "png": "适合剪辑软件（Premiere、达芬奇、Final Cut、剪映等）：解压后把第一张按“图像序列”导入，就是一段带透明通道的视频，边缘平滑、无损。",
 }
 
 

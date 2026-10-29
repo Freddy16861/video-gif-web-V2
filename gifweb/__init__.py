@@ -12,7 +12,7 @@ from typing import Optional
 from flask import Flask
 from werkzeug.routing import BaseConverter
 
-from .config import BASE_DIR, OUTPUT_MODES, VIDEO_ENGINE, Settings
+from .config import BASE_DIR, OUTPUT_MODE_USES, OUTPUT_MODES, VIDEO_ENGINE, Settings
 from .services import device
 from .maintenance import run_cleanup, start_cleanup_thread
 from .presets import PresetStore
@@ -77,6 +77,7 @@ def create_app(settings: Optional[Settings] = None, *, start_background: bool = 
     logging.getLogger(__name__).info("Started; restored %d job(s)", restored)
 
     app.context_processor(lambda: {"model_choices": device.model_choices(), "output_modes": OUTPUT_MODES,
+                                   "output_mode_uses": OUTPUT_MODE_USES,
                                    "default_model": device.default_model(), "video_engine": VIDEO_ENGINE,
                                    "device": device.detect()["device"], "max_upload_mb": settings.max_upload_mb,
                                    "max_frames": settings.max_frames})

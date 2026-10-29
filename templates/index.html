@@ -27,7 +27,7 @@
     <div class="download-options">
       <fieldset class="mode-switch"><legend class="sr-only">导出类型</legend>
         {% for value, (label, _ext) in output_modes.items() %}
-          <label title="{{ label }}"><input type="radio" name="output_mode" value="{{ value }}"{% if value == 'gif' %} checked{% endif %}><span>{{ short_modes[value] }}</span></label>
+          <label title="{{ label }}"><input type="radio" name="output_mode" value="{{ value }}" data-use="{{ output_mode_uses[value] }}"{% if value == 'gif' %} checked{% endif %}><span>{{ short_modes[value] }}</span></label>
         {% endfor %}
       </fieldset>
       <div class="option-side">
@@ -39,6 +39,7 @@
         </select>
       </div>
     </div>
+    <p class="model-help" id="mode-help" aria-live="polite"></p>
     <p class="model-help" id="model-help" aria-live="polite"></p>
     <button type="submit" class="primary-button wide" id="btn-submit">开始转换 <span>→</span></button>
     <p class="small-note">{% if device == 'cuda' %}已启用显卡加速抠图。{% else %}未检测到可用显卡，抠图在 CPU 上运行，“视频抠图”不可用。{% endif %}图片会自动导出 PNG。更多参数在右上角的“偏好设置”里。</p>

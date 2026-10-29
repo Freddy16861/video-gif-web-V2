@@ -72,6 +72,19 @@
     image.src = url;
   });
 
+  // Where the chosen format can be used (PPT, editors, web), under the format picker.
+  const modeHelp = document.getElementById('mode-help');
+  const renderModeHelp = () => {
+    const option = form.output_mode.selectedOptions[0];
+    modeHelp.hidden = !option;
+    if (!option) return;
+    modeHelp.innerHTML = '';
+    const name = document.createElement('b');
+    name.textContent = option.textContent.trim();
+    modeHelp.append(name, option.dataset.use || '');
+  };
+  form.output_mode.addEventListener('change', renderModeHelp);
+
   const applyDefaults = (data) => {
     const gif = data.gif_settings || {};
     form.fps.value = gif.fps ?? 12;
@@ -84,6 +97,7 @@
       form.output_mode.value = 'png';
       form.output_mode.disabled = true;
     }
+    renderModeHelp();
     if (data.source_name) document.getElementById('source-name').textContent = data.source_name;
     document.getElementById('intro-meta').textContent =
       `共 ${data.frame_count} 帧 · 约 ${(data.frame_count / fps()).toFixed(1)} 秒。透明部分显示为棋盘格。`;

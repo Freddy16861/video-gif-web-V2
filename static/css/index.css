@@ -9,9 +9,6 @@
 
 .preset-bar { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; }
 .preset-bar select { max-width: none; width: 100%; padding: 8px; }
-.model-help { margin: 12px 0 0; padding: 10px 12px; border-radius: 9px; background: var(--input); color: var(--muted); font-size: 12px; line-height: 1.6; }
-.model-help b { color: var(--text); font-weight: 650; margin-right: 6px; }
-.model-help[hidden] { display: none; }
 .field-note { color: var(--muted); font-size: 11px; font-weight: 400; display: block; margin-top: 2px; }
 
 /* ---- result card = preview ---- */

@@ -550,6 +550,20 @@ function renderComponentList() {
       form.model.addEventListener('change', renderModelHelp);
       renderModelHelp();
 
+      // The same kind of note for the output format: where that file can be used.
+      const modeHelp = document.getElementById('mode-help');
+      const renderModeHelp = () => {
+        const radio = form.querySelector('input[name="output_mode"]:checked');
+        modeHelp.hidden = !radio;
+        if (!radio) return;
+        modeHelp.innerHTML = '';
+        const name = document.createElement('b');
+        name.textContent = radio.closest('label').textContent.trim();
+        modeHelp.append(name, radio.dataset.use || '');
+      };
+      form.querySelectorAll('input[name="output_mode"]').forEach((radio) => radio.addEventListener('change', renderModeHelp));
+      renderModeHelp();
+
 /* ---- parameter presets (stored server-side in data/presets.json) ---- */
 (() => {
   const select = document.getElementById('preset-select');
@@ -580,6 +594,7 @@ function renderComponentList() {
     });
     if (form.model.selectedIndex < 0) form.model.selectedIndex = 0;  // preset saved with a removed model
     renderModelHelp();
+    renderModeHelp();
     renderPoints();
     updateCropBoxFromInputs();
     form.start.dispatchEvent(new Event('input', { bubbles: true }));  // let the trim timeline pick up start/duration

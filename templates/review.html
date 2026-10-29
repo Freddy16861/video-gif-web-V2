@@ -33,11 +33,12 @@
     <div class="download-options finalize-options">
       <label class="quality-label">输出格式
         <select name="output_mode">
-          {% for value, (label, _ext) in output_modes.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+          {% for value, (label, _ext) in output_modes.items() %}<option value="{{ value }}" data-use="{{ output_mode_uses[value] }}">{{ label }}</option>{% endfor %}
         </select>
       </label>
       <label class="quality-label">帧率 (FPS) <input type="number" name="fps" min="1" max="60" value="12" class="narrow"></label>
     </div>
+    <p class="model-help" id="mode-help" aria-live="polite"></p>
     <button type="button" class="primary-button wide" id="finalize-btn">生成最终文件 <span>→</span></button>
     <p class="small-note">抠得不对？返回首页，在预览图上点一下要保留的主体（Shift+点击 排除区域）再转换。</p>
   </form>
